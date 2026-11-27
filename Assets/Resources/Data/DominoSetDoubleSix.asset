@@ -1,0 +1,99 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 67c6141f26d1ebc4285af293b38f31c4, type: 3}
+  m_Name: DominoSetDoubleSix
+  m_EditorClassIdentifier: Domin8em.Domino::DominoSetData
+  tiles:
+  - leftValue: 0
+    rightValue: 0
+    prefab: {fileID: 8622965680323159175, guid: 0e4ba230672b23b4bb7ae6c6b8727f2d, type: 3}
+  - leftValue: 0
+    rightValue: 1
+    prefab: {fileID: 8900238299498450141, guid: 60beaac64e741e642b10f43ee0d44a25, type: 3}
+  - leftValue: 0
+    rightValue: 2
+    prefab: {fileID: 7303578867310742632, guid: 9173c0f2e33c2e24ebe5fdf7e134ec82, type: 3}
+  - leftValue: 0
+    rightValue: 3
+    prefab: {fileID: 8580500244137177999, guid: d7ad4a4e515b59441ac94fc7a418ce24, type: 3}
+  - leftValue: 0
+    rightValue: 4
+    prefab: {fileID: 7481955568084666059, guid: 1f57be816c5f6614c84c0ef52a7d8a63, type: 3}
+  - leftValue: 5
+    rightValue: 0
+    prefab: {fileID: 7753727570877142552, guid: 58e209c172e92e5498a99250feb253c6, type: 3}
+  - leftValue: 6
+    rightValue: 0
+    prefab: {fileID: 3919483485487157140, guid: f2b5c9c883ee35b43a6b79854263b046, type: 3}
+  - leftValue: 1
+    rightValue: 1
+    prefab: {fileID: 5554477564760206197, guid: 343ae1efa22ede64a93011e51bf21b6b, type: 3}
+  - leftValue: 2
+    rightValue: 1
+    prefab: {fileID: 2195541219116421724, guid: dc4c10bc04a77104ca70bd298fa6993b, type: 3}
+  - leftValue: 3
+    rightValue: 1
+    prefab: {fileID: 2017255813548396562, guid: 5c3e643f6810cfd4ba0d31a8c4a9d1c7, type: 3}
+  - leftValue: 4
+    rightValue: 1
+    prefab: {fileID: 3561218849995417355, guid: 5e310fa6cafec9f44bf0d7d90da0816e, type: 3}
+  - leftValue: 5
+    rightValue: 1
+    prefab: {fileID: 2901606826271802800, guid: cd3db4405547ed543b7a1bf83fe6bb42, type: 3}
+  - leftValue: 6
+    rightValue: 1
+    prefab: {fileID: 3614545305920001892, guid: 5c8c61138d7afa14090da0f2c1e4403d, type: 3}
+  - leftValue: 2
+    rightValue: 2
+    prefab: {fileID: 3467578233603094937, guid: 9e86bf5fce21e054fa965199d40c2592, type: 3}
+  - leftValue: 3
+    rightValue: 2
+    prefab: {fileID: 1849498946186118268, guid: 4133195c40722b24189f6e7841a1e153, type: 3}
+  - leftValue: 4
+    rightValue: 2
+    prefab: {fileID: 3605681416732356651, guid: 9b759af7b40bf0a4da4b252ee5636579, type: 3}
+  - leftValue: 5
+    rightValue: 2
+    prefab: {fileID: 7891918066213617829, guid: 4913100a024324b4087e5a8a82450f36, type: 3}
+  - leftValue: 6
+    rightValue: 2
+    prefab: {fileID: 3572629788580603121, guid: 54943bfef24224448a305801bbab2659, type: 3}
+  - leftValue: 3
+    rightValue: 3
+    prefab: {fileID: 2210522925618566517, guid: 37900d626c9177449a1a6c62367af0d1, type: 3}
+  - leftValue: 4
+    rightValue: 3
+    prefab: {fileID: 260619309673947463, guid: 9243e9f0494b0cb43a65ed2aca4da769, type: 3}
+  - leftValue: 5
+    rightValue: 3
+    prefab: {fileID: 1486190645024933933, guid: b968cc546f892a7439e24b7bb67e8846, type: 3}
+  - leftValue: 6
+    rightValue: 3
+    prefab: {fileID: 3399827622084250946, guid: 5972a36140f172440aedf115b4675de0, type: 3}
+  - leftValue: 4
+    rightValue: 4
+    prefab: {fileID: 2235130102983252683, guid: ddb17467608315a41b0d66ac7b37eb95, type: 3}
+  - leftValue: 5
+    rightValue: 4
+    prefab: {fileID: 3858483547775696389, guid: 05ece2681907e17498f95a721f86f4da, type: 3}
+  - leftValue: 6
+    rightValue: 4
+    prefab: {fileID: 2479809070034955920, guid: 45b75ca482a51da48a83bca2c714f952, type: 3}
+  - leftValue: 5
+    rightValue: 5
+    prefab: {fileID: 7705014807114229391, guid: 5f63bece8bfc30f42b2dab71d7e060e6, type: 3}
+  - leftValue: 6
+    rightValue: 5
+    prefab: {fileID: 6782452352518088952, guid: 6cf19297f1351ce4eb85d009cb0e6ebd, type: 3}
+  - leftValue: 6
+    rightValue: 6
+    prefab: {fileID: 5365898504224655340, guid: 623149efbd9804741b3ee60192c8fae1, type: 3}

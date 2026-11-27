@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -6,12 +7,18 @@ public class PlayerMovement : MonoBehaviour
 {
     private const string WeaponResourcePath = "Prefabs/GunsPrefabs/M4";
     private const string BulletResourcePath = "Prefabs/GunsPrefabs/M4BulletV3";
-    private const string WeaponSpawnPointResourcePath = "Prefabs/GunsPrefabs/GunSpawnPoint";
+
+    public static PlayerMovement Local { get; private set; }
+
+    public static event Action<PlayerMovement> LocalReady;
 
     [Header("Movimiento")]
-    public float moveSpeed = 5f;
+    public float moveSpeed = 50f;
+    [Tooltip("Multiplicador de velocidad al mantener Shift izquierdo.")]
+    public float sprint = 1.5f;
     public float ExternalSpeedMultiplier { get; set; } = 1f;
     public float gravity = -20f;
+    [Min(0f)] public float jumpForce = 8f;
     public bool readInput = true;
 
     [Header("Cámara y mouse")]
@@ -23,33 +30,62 @@ public class PlayerMovement : MonoBehaviour
     [Tooltip("Altura de los ojos medida desde la base del CharacterController.")]
     [Min(0f)] public float cameraHeight = 1.6f;
 
-    [Header("Arma")]
-    [Tooltip("Punto de aparición del arma; si no se asigna, se carga GunSpawnPoint desde Resources.")]
-    public Transform weaponSpawnPoint;
+    [Header("Arma (posición solo por código)")]
+    [Tooltip("Posición del arma respecto a la cámara: X derecha, Y arriba, Z adelante.")]
     public Vector3 weaponLocalPosition = new Vector3(0.25f, -0.2f, 0.5f);
+    [Tooltip("Rotación del arma respecto a la cámara (grados).")]
     public Vector3 weaponLocalRotation;
     [Min(0.01f)] public float shotInterval = 0.12f;
     [Min(0.1f)] public float bulletSpeed = 80f;
     [Min(0.1f)] public float bulletLifetime = 5f;
+    [Tooltip("Daño de cada bala a jugadores y fichas de dominó.")]
+    [Min(0f)] public float bulletDamage = 10f;
     public bool hidePlayerRenderersInFirstPerson = true;
 
+    [Header("Munición")]
+    [Min(1)] public int magazineSize = 50;
+    [Tooltip("Cargadores de repuesto con los que empieza el jugador.")]
+    [Min(0)] public int startingMagazines = 3;
+    [Min(0f)] public float reloadTime = 1.5f;
+    public Key reloadKey = Key.R;
+
+    [Header("Espectador (al ser eliminado)")]
+    [Min(0.1f)] public float spectatorSpeed = 20f;
+
     private CharacterController controller;
+    private PlayerHealth playerHealth;
     private Vector3 verticalVelocity;
     private float cameraPitch;
     private bool hasBubbleGun;
     private bool shootingActive;
     private float nextShotTime;
+    private float reloadEndTime;
+    private Transform weaponPivot;
     private Transform muzzle;
     private AimPlayer aimPlayer;
     private GameObject bulletPrefab;
+    private int ignoreMouseFrames = 2;
+
+    public event Action<Vector3, Vector3> BulletFired;
+
+    public event Action<PlayerMovement> AmmoChanged;
+
+    public int AmmoInMagazine { get; private set; }
+    public int SpareMagazines { get; private set; }
+    public bool IsReloading { get; private set; }
+    public bool IsSpectating { get; private set; }
 
     private void Awake()
     {
         controller = GetComponent<CharacterController>();
+        playerHealth = GetComponent<PlayerHealth>();
+        AmmoInMagazine = magazineSize;
+        SpareMagazines = startingMagazines;
     }
 
     private void Start()
     {
+        Local = this;
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
 
@@ -61,17 +97,40 @@ public class PlayerMovement : MonoBehaviour
         SetupFirstPersonCamera();
         HidePlayerRenderers();
         EquipWeapon();
+        LocalReady?.Invoke(this);
+        AmmoChanged?.Invoke(this);
+    }
+
+    private void OnDestroy()
+    {
+        if (Local == this)
+        {
+            Local = null;
+        }
     }
 
     private void Update()
     {
+        if (IsSpectating)
+        {
+            if (readInput)
+            {
+                HandleMouseLook();
+                HandleSpectatorFlight();
+            }
+
+            return;
+        }
+
         if (readInput)
         {
             HandleMouseLook();
             HandleMovement();
+            HandleReloadInput();
         }
 
         HandleGravity();
+        UpdateReload();
 
         if (readInput && Mouse.current != null && Mouse.current.leftButton.isPressed)
         {
@@ -91,13 +150,29 @@ public class PlayerMovement : MonoBehaviour
             return;
         }
 
-        Vector2 mouseDelta = Mouse.current.delta.ReadValue() * mouseSensitivity * Time.deltaTime;
+        bool locked = Cursor.lockState == CursorLockMode.Locked;
+        if (!locked || Time.timeScale == 0f || !Application.isFocused)
+        {
+            ignoreMouseFrames = 2;
+            return;
+        }
+
+        if (ignoreMouseFrames > 0)
+        {
+            ignoreMouseFrames--;
+            return;
+        }
+
+        Vector2 mouseDelta = Mouse.current.delta.ReadValue() * mouseSensitivity * 0.02f;
+        mouseDelta = Vector2.ClampMagnitude(mouseDelta, 45f);
         transform.Rotate(Vector3.up * mouseDelta.x);
 
         if (cameraTransform != null)
         {
             cameraPitch -= mouseDelta.y;
-            cameraPitch = Mathf.Clamp(cameraPitch, minPitch, maxPitch);
+            float min = IsSpectating ? -89f : minPitch;
+            float max = IsSpectating ? 89f : maxPitch;
+            cameraPitch = Mathf.Clamp(cameraPitch, min, max);
             cameraTransform.localRotation = Quaternion.Euler(cameraPitch, 0f, 0f);
         }
     }
@@ -132,8 +207,16 @@ public class PlayerMovement : MonoBehaviour
             strafeInput += 1f;
         }
 
+        if (Keyboard.current.spaceKey.isPressed && controller.isGrounded)
+        {
+            verticalVelocity.y = jumpForce;
+        }
+
         Vector3 moveDirection = (transform.forward * forwardInput + transform.right * strafeInput).normalized;
-        controller.Move(moveDirection * moveSpeed * ExternalSpeedMultiplier * Time.deltaTime);
+        float speedMultiplier = Keyboard.current.leftShiftKey.isPressed ? Mathf.Max(1f, sprint) : 1f;
+        controller.Move(
+            moveDirection * moveSpeed * speedMultiplier * ExternalSpeedMultiplier * Time.deltaTime
+        );
     }
 
     private void HandleGravity()
@@ -147,6 +230,51 @@ public class PlayerMovement : MonoBehaviour
         controller.Move(verticalVelocity * Time.deltaTime);
     }
 
+    public void EnterSpectatorMode()
+    {
+        if (IsSpectating)
+        {
+            return;
+        }
+
+        IsSpectating = true;
+        shootingActive = false;
+        IsReloading = false;
+        controller.enabled = false;
+        if (weaponPivot != null)
+        {
+            weaponPivot.gameObject.SetActive(false);
+        }
+
+        if (aimPlayer != null)
+        {
+            aimPlayer.SetWeaponActive(false);
+        }
+
+        AmmoChanged?.Invoke(this);
+    }
+
+    private void HandleSpectatorFlight()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard == null)
+        {
+            return;
+        }
+
+        Transform view = cameraTransform != null ? cameraTransform : transform;
+        Vector3 direction = Vector3.zero;
+        if (keyboard.wKey.isPressed) direction += view.forward;
+        if (keyboard.sKey.isPressed) direction -= view.forward;
+        if (keyboard.dKey.isPressed) direction += view.right;
+        if (keyboard.aKey.isPressed) direction -= view.right;
+        if (keyboard.spaceKey.isPressed) direction += Vector3.up;
+        if (keyboard.leftCtrlKey.isPressed) direction -= Vector3.up;
+
+        float speed = spectatorSpeed * (keyboard.leftShiftKey.isPressed ? Mathf.Max(1f, sprint) * 2f : 1f);
+        transform.position += direction.normalized * speed * Time.deltaTime;
+    }
+
     private void EquipWeapon()
     {
         if (cameraTransform == null)
@@ -154,8 +282,6 @@ public class PlayerMovement : MonoBehaviour
             Debug.LogError("PlayerMovement no encontró una cámara para equipar el arma.", this);
             return;
         }
-
-        SetupWeaponSpawnPoint();
 
         GameObject weaponPrefab = Resources.Load<GameObject>(WeaponResourcePath);
         bulletPrefab = Resources.Load<GameObject>(BulletResourcePath);
@@ -168,8 +294,14 @@ public class PlayerMovement : MonoBehaviour
             return;
         }
 
-        GameObject weapon = Instantiate(weaponPrefab, weaponSpawnPoint, false);
+        weaponPivot = new GameObject("WeaponPivot").transform;
+        weaponPivot.SetParent(cameraTransform, false);
+        weaponPivot.localPosition = weaponLocalPosition;
+        weaponPivot.localRotation = Quaternion.Euler(weaponLocalRotation);
+
+        GameObject weapon = Instantiate(weaponPrefab, weaponPivot, false);
         weapon.transform.localPosition = Vector3.zero;
+        weapon.transform.localRotation = Quaternion.identity;
 
         aimPlayer = weapon.GetComponentInChildren<AimPlayer>(true);
         foreach (Transform child in weapon.GetComponentsInChildren<Transform>(true))
@@ -190,6 +322,34 @@ public class PlayerMovement : MonoBehaviour
 
         aimPlayer.SetWeaponActive(true);
         hasBubbleGun = true;
+    }
+
+    public void EquipRemoteWeaponVisual()
+    {
+        GameObject weaponPrefab = Resources.Load<GameObject>(WeaponResourcePath);
+        if (weaponPrefab == null)
+        {
+            return;
+        }
+
+        CharacterController body = controller != null ? controller : GetComponent<CharacterController>();
+        float eyes = body != null ? body.center.y - body.height * 0.5f + cameraHeight : cameraHeight;
+
+        GameObject weapon = Instantiate(weaponPrefab, transform, false);
+        weapon.transform.SetLocalPositionAndRotation(
+            new Vector3(0f, eyes, 0f) + weaponLocalPosition,
+            Quaternion.Euler(weaponLocalRotation));
+
+        AimPlayer aim = weapon.GetComponentInChildren<AimPlayer>(true);
+        if (aim != null)
+        {
+            aim.SetWeaponActive(false);
+        }
+
+        foreach (Collider weaponCollider in weapon.GetComponentsInChildren<Collider>(true))
+        {
+            weaponCollider.enabled = false;
+        }
     }
 
     private void SetupFirstPersonCamera()
@@ -216,41 +376,6 @@ public class PlayerMovement : MonoBehaviour
         foreach (Renderer playerRenderer in GetComponentsInChildren<Renderer>())
         {
             playerRenderer.enabled = false;
-        }
-    }
-
-    private void SetupWeaponSpawnPoint()
-    {
-        if (weaponSpawnPoint == null)
-        {
-            weaponSpawnPoint = transform.Find("GunSpawnPoint");
-        }
-
-        if (weaponSpawnPoint == null)
-        {
-            GameObject spawnPointPrefab = Resources.Load<GameObject>(WeaponSpawnPointResourcePath);
-            if (spawnPointPrefab != null)
-            {
-                weaponSpawnPoint = Instantiate(spawnPointPrefab).transform;
-            }
-            else
-            {
-                Debug.LogWarning(
-                    $"No se encontró '{WeaponSpawnPointResourcePath}'; se usará la posición de arma configurada en el Inspector.",
-                    this
-                );
-
-                GameObject fallbackSpawnPoint = new GameObject("GunSpawnPoint");
-                weaponSpawnPoint = fallbackSpawnPoint.transform;
-                weaponSpawnPoint.SetParent(cameraTransform, false);
-                weaponSpawnPoint.localPosition = weaponLocalPosition;
-                weaponSpawnPoint.localRotation = Quaternion.Euler(weaponLocalRotation);
-            }
-        }
-
-        if (weaponSpawnPoint != cameraTransform && !weaponSpawnPoint.IsChildOf(cameraTransform))
-        {
-            weaponSpawnPoint.SetParent(cameraTransform, true);
         }
     }
 
@@ -281,17 +406,85 @@ public class PlayerMovement : MonoBehaviour
         }
     }
 
-    private void TryShoot()
+    private void HandleReloadInput()
     {
-        if (!hasBubbleGun || aimPlayer == null || muzzle == null || bulletPrefab == null || Time.time < nextShotTime)
+        if (Keyboard.current != null && Keyboard.current[reloadKey].wasPressedThisFrame)
+        {
+            StartReload();
+        }
+    }
+
+    public bool StartReload()
+    {
+        if (IsReloading || IsSpectating || SpareMagazines <= 0 || AmmoInMagazine >= magazineSize)
+        {
+            return false;
+        }
+
+        IsReloading = true;
+        reloadEndTime = Time.time + reloadTime;
+        AmmoChanged?.Invoke(this);
+        return true;
+    }
+
+    private void UpdateReload()
+    {
+        if (!IsReloading || Time.time < reloadEndTime)
         {
             return;
         }
 
+        IsReloading = false;
+        SpareMagazines--;
+        AmmoInMagazine = magazineSize;
+        AmmoChanged?.Invoke(this);
+    }
+
+    private void TryShoot()
+    {
+        if (!hasBubbleGun || IsSpectating || IsReloading || aimPlayer == null || muzzle == null || bulletPrefab == null ||
+            Time.time < nextShotTime)
+        {
+            return;
+        }
+
+        if (AmmoInMagazine <= 0)
+        {
+            StartReload();
+            return;
+        }
+
+        AmmoInMagazine--;
         Vector3 direction = aimPlayer.GetAimDirection(muzzle);
+        SpawnBullet(muzzle.position, direction);
+        BulletFired?.Invoke(muzzle.position, direction);
+        nextShotTime = Time.time + Mathf.Max(0.01f, shotInterval);
+        AmmoChanged?.Invoke(this);
+
+        if (AmmoInMagazine <= 0)
+        {
+            StartReload();
+        }
+    }
+
+    public void SpawnNetworkBullet(Vector3 position, Vector3 direction)
+    {
+        if (bulletPrefab == null)
+        {
+            bulletPrefab = Resources.Load<GameObject>(BulletResourcePath);
+        }
+
+        if (bulletPrefab != null && direction.sqrMagnitude > 0f)
+        {
+            SpawnBullet(position, direction);
+        }
+    }
+
+    private Collider SpawnBullet(Vector3 position, Vector3 direction)
+    {
         GameObject bullet = Instantiate(
             bulletPrefab,
-            muzzle.position,
+            position,
             Quaternion.LookRotation(direction)
         );
 
@@ -321,7 +514,15 @@ public class PlayerMovement : MonoBehaviour
             }
         }
 
+        Projectile projectile = bullet.GetComponent<Projectile>();
+        if (projectile == null)
+        {
+            projectile = bullet.AddComponent<Projectile>();
+        }
+
+        projectile.Initialize(bulletDamage, playerHealth != null ? playerHealth.PlayerIndex : -1, transform);
+
         Destroy(bullet, bulletLifetime);
-        nextShotTime = Time.time + Mathf.Max(0.01f, shotInterval);
+        return bulletCollider;
     }
 }
