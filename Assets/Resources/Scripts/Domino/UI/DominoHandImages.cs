@@ -42,21 +42,15 @@ public class DominoHandImages : MonoBehaviour
 
         if (dominoManager == null)
         {
-            Debug.LogError("DominoHandImages: asigna DominoManager en el Inspector.", this);
+            Debug.LogError("DominoHandImages: no hay un DominoManager en la escena.", this);
             enabled = false;
             return;
         }
 
-        if (buildingManager == null)
-        {
-            buildingManager = BuildingManager.Local;
-        }
-
         BuildingManager.LocalReady += Bind;
         dominoManager.MatchStarted += Refresh;
-        dominoManager.InventoryChanged += OnInventoryChanged;
-        SubscribeBuilder();
-        Refresh();
+        dominoManager.InventoryChanged += OnChanged;
+        Bind(buildingManager != null ? buildingManager : BuildingManager.Local);
     }
 
     private void OnDisable()
@@ -65,55 +59,32 @@ public class DominoHandImages : MonoBehaviour
         if (dominoManager != null)
         {
             dominoManager.MatchStarted -= Refresh;
-            dominoManager.InventoryChanged -= OnInventoryChanged;
+            dominoManager.InventoryChanged -= OnChanged;
         }
 
-        UnsubscribeBuilder();
+        if (buildingManager != null)
+        {
+            buildingManager.SelectionChanged -= OnChanged;
+        }
     }
 
     private void Bind(BuildingManager local)
     {
-        if (local == buildingManager)
+        if (buildingManager != null)
         {
-            return;
+            buildingManager.SelectionChanged -= OnChanged;
         }
 
-        UnsubscribeBuilder();
         buildingManager = local;
-        SubscribeBuilder();
+        if (buildingManager != null)
+        {
+            buildingManager.SelectionChanged += OnChanged;
+        }
+
         Refresh();
     }
 
-    private void SubscribeBuilder()
-    {
-        if (buildingManager != null)
-        {
-            buildingManager.SelectionChanged += OnSelectionChanged;
-            buildingManager.LocalPlayerChanged += OnSelectionChanged;
-        }
-    }
-
-    private void UnsubscribeBuilder()
-    {
-        if (buildingManager != null)
-        {
-            buildingManager.SelectionChanged -= OnSelectionChanged;
-            buildingManager.LocalPlayerChanged -= OnSelectionChanged;
-        }
-    }
-
-    private void OnInventoryChanged(int player)
-    {
-        if (buildingManager != null && player == buildingManager.LocalPlayerIndex)
-        {
-            Refresh();
-        }
-    }
-
-    private void OnSelectionChanged(int _)
-    {
-        Refresh();
-    }
+    private void OnChanged(int _) => Refresh();
 
     public void Refresh()
     {

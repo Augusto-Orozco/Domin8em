@@ -50,6 +50,7 @@ MonoBehaviour:
   - RpcRequestPlacement
   - RpcRequestRejected
   - RpcTimeUp
+  - RpcPlayerLeft
   DisableAutoOpenWizard: 1
   ShowSettings: 1
   DevRegionSetOnce: 0

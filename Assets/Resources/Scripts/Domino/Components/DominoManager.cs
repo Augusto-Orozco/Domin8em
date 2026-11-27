@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 
 [DisallowMultipleComponent]
@@ -15,13 +14,10 @@ public class DominoManager : MonoBehaviour
     [SerializeField, Range(DominoMatch.MinPlayers, DominoMatch.MaxPlayers)] private int playerCount = 4;
     [Tooltip("Fichas iniciales por jugador. Con la mula central quedan 27: 4 × 6 = 24 y 3 van a la bolsa global.")]
     [SerializeField, Range(1, 28)] private int initialHandSize = 6;
-    [SerializeField] private bool useRandomSeed = true;
-    [SerializeField] private int fixedSeed = 12345;
     [Tooltip("Robo manual con la tecla de robar. Desactivado: las fichas se recuperan al matar.")]
     [SerializeField] private DominoDrawRule manualDrawRule = DominoDrawRule.Disabled;
     [Tooltip("Permite iniciar estructuras sueltas en el suelo. Desactivado: solo se conecta a extremos libres.")]
     [SerializeField] private bool allowFreeStructures = false;
-    [SerializeField] private bool startMatchOnStart = true;
 
     [Header("Mula central")]
     [Tooltip("Al iniciar cada partida aparece una mula (doble) al azar en el centro.")]
@@ -60,29 +56,14 @@ public class DominoManager : MonoBehaviour
 
     public DominoMatch Match { get; private set; }
     public bool IsReady => Match != null;
-    public IReadOnlyList<DominoData> LoadedSet => loadedSet;
     public int PlayerCount => Match != null ? Match.PlayerCount : playerCount;
-    public int ReserveCount => Match != null ? Match.ReserveCount : 0;
     public float MaxBuildDistance => maxBuildDistance;
     public bool AllowNewStructures => allowFreeStructures;
     public bool DrawEnabled => manualDrawRule != DominoDrawRule.Disabled;
     public bool BuildingLocked { get; private set; }
-    public int CurrentSeed { get; private set; }
-    public IReadOnlyDictionary<int, DominoTile> PlacedTiles => placedTiles;
 
     public event Action MatchStarted;
     public event Action<int> InventoryChanged;
-    public event Action ReserveChanged;
-    public event Action<DominoTile> TilePlaced;
-    public event Action<int> TileRemoved;
-
-    private void Start()
-    {
-        if (startMatchOnStart && !DominoNetwork.IsOnline)
-        {
-            StartMatch();
-        }
-    }
 
     private void OnDestroy()
     {
@@ -94,11 +75,6 @@ public class DominoManager : MonoBehaviour
                 tile.Unbind();
             }
         }
-    }
-
-    public bool StartMatch()
-    {
-        return StartMatch(useRandomSeed ? Environment.TickCount : fixedSeed);
     }
 
     public bool StartMatch(int seed)
@@ -120,9 +96,7 @@ public class DominoManager : MonoBehaviour
         }
 
         Match = match;
-        CurrentSeed = seed;
         Match.InventoryChanged += player => InventoryChanged?.Invoke(player);
-        Match.ReserveChanged += () => ReserveChanged?.Invoke();
 
         if (Match.CenterTileId >= 0 && !SpawnCenterTile())
         {
@@ -154,13 +128,8 @@ public class DominoManager : MonoBehaviour
 
     public void GetAvailableEnds(List<DominoEndRef> results)
     {
-        if (Match == null)
-        {
-            results.Clear();
-            return;
-        }
-
-        Match.GetAvailableEnds(results);
+        results.Clear();
+        Match?.GetAvailableEnds(results);
     }
 
     public void SetBuildingLocked(bool locked)
@@ -256,18 +225,6 @@ public class DominoManager : MonoBehaviour
         return resolution;
     }
 
-    public DominoError SubmitPlacement(DominoPlacementRequest request, out DominoTile placedTile)
-    {
-        placedTile = null;
-        DominoPlacementResolution resolution = ResolvePlacement(request);
-        if (!resolution.IsValid)
-        {
-            return resolution.Error;
-        }
-
-        return CommitPlacement(request, resolution.Pose, resolution.Scale, out placedTile);
-    }
-
     public DominoError ApplyAuthoritativePlacement(DominoPlacementRequest request, Pose pose, out DominoTile placedTile)
     {
         placedTile = null;
@@ -312,7 +269,6 @@ public class DominoManager : MonoBehaviour
         }
 
         placedTile = tile;
-        TilePlaced?.Invoke(tile);
         return DominoError.None;
     }
 
@@ -348,25 +304,7 @@ public class DominoManager : MonoBehaviour
                     neighbor.RefreshPointStates();
                 }
             }
-
-            TileRemoved?.Invoke(tileId);
         }
-    }
-
-    public string DescribeStructures()
-    {
-        if (Match == null || Match.Structures.Count == 0)
-        {
-            return "Sin estructuras.";
-        }
-
-        StringBuilder builder = new StringBuilder();
-        foreach (DominoStructure structure in Match.Structures)
-        {
-            builder.AppendLine(structure.Describe());
-        }
-
-        return builder.ToString();
     }
 
     private bool EnsureSetLoaded()
@@ -376,18 +314,11 @@ public class DominoManager : MonoBehaviour
             return true;
         }
 
-        bool loaded;
         List<DominoData> set;
         string error;
-        if (dominoSet != null)
-        {
-            loaded = DominoSetGenerator.TryCreate(dominoSet.Tiles, true, out set, out error);
-        }
-        else
-        {
-            loaded = DominoSetGenerator.TryCreateFromResources(resourcesFallbackPath, out set, out error);
-        }
-
+        bool loaded = dominoSet != null
+            ? DominoSetGenerator.TryCreate(dominoSet.Tiles, true, out set, out error)
+            : DominoSetGenerator.TryCreateFromResources(resourcesFallbackPath, out set, out error);
         if (!loaded)
         {
             Debug.LogError("DominoManager: " + error, this);
@@ -449,11 +380,7 @@ public class DominoManager : MonoBehaviour
         instance.transform.localScale = scale;
         instance.name = "Domino_" + data.Key;
 
-        tile = instance.GetComponent<DominoTile>();
-        if (tile == null)
-        {
-            tile = instance.AddComponent<DominoTile>();
-        }
+        tile = GetOrAdd<DominoTile>(instance);
 
         if (!tile.Initialize(this, data, geometry, owner, out string error))
         {
@@ -481,13 +408,7 @@ public class DominoManager : MonoBehaviour
             tile.transform.SetParent(structuresRoot, true);
         }
 
-        DominoTileHealth health = tile.GetComponent<DominoTileHealth>();
-        if (health == null)
-        {
-            health = tile.gameObject.AddComponent<DominoTileHealth>();
-        }
-
-        health.Configure(tileHealth, indestructible);
+        GetOrAdd<DominoTileHealth>(tile.gameObject).Configure(tileHealth, indestructible);
         placedTiles[tile.TileId] = tile;
         tile.MarkRegistered();
 
@@ -508,9 +429,13 @@ public class DominoManager : MonoBehaviour
         }
 
         RegisterTile(tile, centerIndestructible);
-        Debug.Log("Dominó: mula central " + data + ".", tile);
-        TilePlaced?.Invoke(tile);
         return true;
+    }
+
+    private static T GetOrAdd<T>(GameObject target) where T : Component
+    {
+        T component = target.GetComponent<T>();
+        return component != null ? component : target.AddComponent<T>();
     }
 
     private Vector3 GetTileScale(DominoData data)
@@ -521,14 +446,8 @@ public class DominoManager : MonoBehaviour
     private bool IsBlocked(Pose pose, DominoGeometry geometry, Vector3 scale)
     {
         DominoPlacementSolver.GetWorldBox(pose, geometry, scale, out Vector3 center, out Vector3 halfExtents);
-        int count = Physics.OverlapBoxNonAlloc(
-            center,
-            halfExtents * overlapTolerance,
-            overlapBuffer,
-            pose.rotation,
-            placementBlockingMask,
-            QueryTriggerInteraction.Ignore);
-        return count > 0;
+        return Physics.OverlapBoxNonAlloc(center, halfExtents * overlapTolerance, overlapBuffer, pose.rotation,
+            placementBlockingMask, QueryTriggerInteraction.Ignore) > 0;
     }
 
     private void ClearPlacedTiles()

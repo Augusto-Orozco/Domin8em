@@ -20,9 +20,7 @@ public static class DominoNetwork
 {
     public static IDominoNetworkBridge Bridge { get; set; }
 
-    public static bool IsOnline => Bridge != null;
-
-    public static bool HasAuthority => Bridge == null || Bridge.HasAuthority;
+    public static bool HasAuthority => Bridge != null && Bridge.HasAuthority;
 
     public static bool IsRemoteAvatar(Component component)
     {

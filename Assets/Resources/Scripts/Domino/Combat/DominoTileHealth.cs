@@ -8,7 +8,6 @@ public class DominoTileHealth : MonoBehaviour, IDamageable
 
     public float CurrentHealth { get; private set; }
     public float MaxHealth => maxHealth;
-    public bool Indestructible => indestructible;
 
     private void Awake()
     {
@@ -24,23 +23,16 @@ public class DominoTileHealth : MonoBehaviour, IDamageable
 
     public void TakeDamage(float amount, int attackerPlayerIndex)
     {
-        if (indestructible || CurrentHealth <= 0f || amount <= 0f || !DominoNetwork.HasAuthority)
+        if (indestructible || CurrentHealth <= 0f || amount <= 0f)
         {
             return;
         }
 
         CurrentHealth -= amount;
-        if (CurrentHealth <= 0f)
+        DominoTile tile = GetComponent<DominoTile>();
+        if (CurrentHealth <= 0f && tile != null)
         {
-            DominoTile tile = GetComponent<DominoTile>();
-            if (DominoNetwork.IsOnline && tile != null)
-            {
-                DominoNetwork.Bridge.ReportTileDestroyed(tile.TileId);
-            }
-            else
-            {
-                Destroy(gameObject);
-            }
+            DominoNetwork.Bridge.ReportTileDestroyed(tile.TileId);
         }
     }
 }

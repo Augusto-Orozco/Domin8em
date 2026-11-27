@@ -19,9 +19,7 @@ public class DominoGameMode : MonoBehaviour
     public bool IsRunning => Scoreboard != null && !Scoreboard.IsOver;
     public bool IsOver => Scoreboard != null && Scoreboard.IsOver;
 
-    public event Action<int, int, int> KillRegistered;
     public event Action<DominoScoreboard> GameEnded;
-    public event Action ScoresChanged;
 
     private void Awake()
     {
@@ -62,14 +60,7 @@ public class DominoGameMode : MonoBehaviour
         TimeRemaining = Mathf.Max(0f, TimeRemaining - Time.deltaTime);
         if (TimeRemaining <= 0f && DominoNetwork.HasAuthority)
         {
-            if (DominoNetwork.IsOnline)
-            {
-                DominoNetwork.Bridge.ReportTimeUp();
-            }
-            else
-            {
-                EndByTime();
-            }
+            DominoNetwork.Bridge.ReportTimeUp();
         }
     }
 
@@ -81,8 +72,6 @@ public class DominoGameMode : MonoBehaviour
         }
 
         int received = dominoManager.RefillHand(killer, refillHandSize);
-        KillRegistered?.Invoke(killer, victim, received);
-        ScoresChanged?.Invoke();
         Debug.Log(string.Format("Dominó: J{0} eliminó a J{1} (+{2} pts, +{3} fichas de la bolsa).",
             killer + 1, victim + 1, pointsPerKill, received), this);
 
@@ -94,13 +83,20 @@ public class DominoGameMode : MonoBehaviour
         return true;
     }
 
+    public void ReportLeave(int player)
+    {
+        if (IsRunning && Scoreboard.RegisterLeave(player) && Scoreboard.IsOver)
+        {
+            EndGame();
+        }
+    }
+
     public void SetParticipants(int count)
     {
         participants = count;
         if (Scoreboard != null)
         {
             Scoreboard.SetParticipants(count);
-            ScoresChanged?.Invoke();
         }
     }
 
@@ -114,11 +110,6 @@ public class DominoGameMode : MonoBehaviour
         TimeRemaining = 0f;
         Scoreboard.EndByTime(dominoManager.Match);
         EndGame();
-    }
-
-    public void RestartGame()
-    {
-        dominoManager.StartMatch();
     }
 
     public string DescribeResult()
@@ -135,18 +126,12 @@ public class DominoGameMode : MonoBehaviour
         }
 
         builder.Append(Scoreboard.Winners.Count > 1 ? " empatan" : " gana");
-        switch (Scoreboard.EndReason)
+        builder.Append(Scoreboard.EndReason switch
         {
-            case DominoGameEndReason.ScoreLimit:
-                builder.Append(" por puntaje.");
-                break;
-            case DominoGameEndReason.LastStanding:
-                builder.Append(": último en pie.");
-                break;
-            default:
-                builder.Append(" por tiempo (menos fichas / menor valor en la mano).");
-                break;
-        }
+            DominoGameEndReason.ScoreLimit => " por puntaje.",
+            DominoGameEndReason.LastStanding => ": último en pie.",
+            _ => " por tiempo (menos fichas / menor valor en la mano).",
+        });
         return builder.ToString();
     }
 
@@ -159,7 +144,6 @@ public class DominoGameMode : MonoBehaviour
         }
 
         TimeRemaining = matchDuration;
-        ScoresChanged?.Invoke();
     }
 
     private void EndGame()
@@ -167,6 +151,5 @@ public class DominoGameMode : MonoBehaviour
         dominoManager.SetBuildingLocked(true);
         Debug.Log("Dominó: fin de la partida. " + DescribeResult(), this);
         GameEnded?.Invoke(Scoreboard);
-        ScoresChanged?.Invoke();
     }
 }

@@ -16,35 +16,73 @@ public class GameNetworkManager : MonoBehaviourPunCallbacks, IDominoNetworkBridg
     [SerializeField] private Transform[] spawnPoints;
     [Tooltip("Escena a la que se vuelve al salir de la partida.")]
     [SerializeField] private string menuSceneName = "Start";
-    [Tooltip("Sin sala de Photon, crear un jugador local para probar offline.")]
-    [SerializeField] private bool spawnOfflinePlayer = true;
     [Tooltip("Segundos mostrando el resultado antes de volver todos al lobby.")]
     [SerializeField, Min(1f)] private float returnToLobbyDelay = 8f;
 
     private bool matchStarted;
 
-    public int LocalPlayerIndex { get; private set; } = -1;
-
     public bool HasAuthority => PhotonNetwork.IsMasterClient;
 
     public float ReturnToLobbyTime { get; private set; } = -1f;
 
+    private static ExitGames.Client.Photon.Hashtable RoomProperties => PhotonNetwork.CurrentRoom.CustomProperties;
+
+    private void Awake()
+    {
+        if (dominoManager == null)
+        {
+            dominoManager = FindAnyObjectByType<DominoManager>();
+        }
+
+        if (gameMode == null)
+        {
+            gameMode = FindAnyObjectByType<DominoGameMode>();
+        }
+
+        DominoNetwork.Bridge = this;
+    }
+
     public override void OnEnable()
     {
         base.OnEnable();
-        if (gameMode != null)
-        {
-            gameMode.GameEnded += OnGameEnded;
-        }
+        gameMode.GameEnded += OnGameEnded;
     }
 
     public override void OnDisable()
     {
         base.OnDisable();
-        if (gameMode != null)
+        gameMode.GameEnded -= OnGameEnded;
+    }
+
+    private void OnDestroy()
+    {
+        if (ReferenceEquals(DominoNetwork.Bridge, this))
         {
-            gameMode.GameEnded -= OnGameEnded;
+            DominoNetwork.Bridge = null;
         }
+    }
+
+    private void Start()
+    {
+        if (!PhotonNetwork.InRoom)
+        {
+            SceneManager.LoadScene(menuSceneName);
+            return;
+        }
+
+        EnsureMatchStarted();
+        int localIndex = GetPlayerIndex(PhotonNetwork.LocalPlayer);
+        if (localIndex < 0)
+        {
+            Debug.LogWarning("GameNetworkManager: este jugador no está en el orden de la sala (entró tarde).", this);
+            return;
+        }
+
+        Transform point = spawnPoints != null && spawnPoints.Length > 0 ? spawnPoints[Mathf.Min(localIndex, spawnPoints.Length - 1)] : null;
+        Pose spawn = point != null
+            ? new Pose(point.position, point.rotation)
+            : new Pose(transform.position + Vector3.right * (localIndex * 3f), transform.rotation);
+        PhotonNetwork.Instantiate(playerPrefabPath, spawn.position, spawn.rotation, 0, new object[] { localIndex });
     }
 
     private void OnGameEnded(DominoScoreboard scoreboard)
@@ -62,79 +100,11 @@ public class GameNetworkManager : MonoBehaviourPunCallbacks, IDominoNetworkBridg
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
-        if (!PhotonNetwork.InRoom)
-        {
-            SceneManager.LoadScene(menuSceneName);
-            yield break;
-        }
-
         if (PhotonNetwork.IsMasterClient)
         {
             DominoNetwork.Bridge = null;
             PhotonNetwork.DestroyAll();
             PhotonNetwork.LoadLevel(menuSceneName);
-        }
-    }
-
-    private void Awake()
-    {
-        if (dominoManager == null)
-        {
-            dominoManager = FindAnyObjectByType<DominoManager>();
-        }
-
-        if (gameMode == null)
-        {
-            gameMode = FindAnyObjectByType<DominoGameMode>();
-        }
-
-        if (PhotonNetwork.InRoom)
-        {
-            DominoNetwork.Bridge = this;
-        }
-    }
-
-    private void OnDestroy()
-    {
-        if (ReferenceEquals(DominoNetwork.Bridge, this))
-        {
-            DominoNetwork.Bridge = null;
-        }
-    }
-
-    private void Start()
-    {
-        if (!PhotonNetwork.InRoom)
-        {
-            if (spawnOfflinePlayer)
-            {
-                SpawnOffline();
-            }
-
-            return;
-        }
-
-        EnsureMatchStarted();
-        LocalPlayerIndex = GetPlayerIndex(PhotonNetwork.LocalPlayer);
-        if (LocalPlayerIndex < 0)
-        {
-            Debug.LogWarning("GameNetworkManager: este jugador no está en el orden de la sala (entró tarde).", this);
-            return;
-        }
-
-        Pose spawn = GetSpawnPose(LocalPlayerIndex);
-        PhotonNetwork.Instantiate(playerPrefabPath, spawn.position, spawn.rotation, 0, new object[] { LocalPlayerIndex });
-    }
-
-    public void LeaveGame()
-    {
-        if (PhotonNetwork.InRoom)
-        {
-            PhotonNetwork.LeaveRoom();
-        }
-        else
-        {
-            SceneManager.LoadScene(menuSceneName);
         }
     }
 
@@ -146,7 +116,11 @@ public class GameNetworkManager : MonoBehaviourPunCallbacks, IDominoNetworkBridg
 
     public override void OnPlayerLeftRoom(Player otherPlayer)
     {
-        Debug.Log(string.Format("Dominó: salió {0} (J{1}).", otherPlayer.NickName, GetPlayerIndex(otherPlayer) + 1), this);
+        int index = GetPlayerIndex(otherPlayer);
+        if (index >= 0)
+        {
+            SendAuthoritative(nameof(RpcPlayerLeft), index);
+        }
     }
 
     public void RequestPlacement(DominoPlacementRequest r)
@@ -157,119 +131,30 @@ public class GameNetworkManager : MonoBehaviourPunCallbacks, IDominoNetworkBridg
             r.BuilderPosition);
     }
 
-    public void RequestDraw(int player)
-    {
-        photonView.RPC(nameof(RpcRequestDraw), RpcTarget.MasterClient, player);
-    }
+    public void RequestDraw(int player) => photonView.RPC(nameof(RpcRequestDraw), RpcTarget.MasterClient, player);
 
-    public void ReportTileDestroyed(int tileId)
-    {
-        if (HasAuthority)
-        {
-            photonView.RPC(nameof(RpcDestroyTile), RpcTarget.AllBufferedViaServer, tileId);
-        }
-    }
+    public void ReportTileDestroyed(int tileId) => SendAuthoritative(nameof(RpcDestroyTile), tileId);
 
-    public void ReportKill(int killer, int victim)
+    public void ReportKill(int killer, int victim) => SendAuthoritative(nameof(RpcKill), killer, victim);
+
+    public void ReportTimeUp() => SendAuthoritative(nameof(RpcTimeUp));
+
+    private void SendAuthoritative(string method, params object[] args)
     {
         if (HasAuthority)
         {
-            photonView.RPC(nameof(RpcKill), RpcTarget.AllBufferedViaServer, killer, victim);
+            photonView.RPC(method, RpcTarget.AllBufferedViaServer, args);
         }
     }
 
-    public void ReportTimeUp()
+    private bool IsValidRequest(int player, PhotonMessageInfo info)
     {
-        if (HasAuthority)
-        {
-            photonView.RPC(nameof(RpcTimeUp), RpcTarget.AllBufferedViaServer);
-        }
+        return HasAuthority && EnsureMatchStarted() && GetPlayerIndex(info.Sender) == player;
     }
 
-    [PunRPC]
-    private void RpcRequestPlacement(int player, int tileId, int mode, int targetTile, int targetEnd, int attachEnd,
-        float bend, float tilt, float twist, Vector3 ground, Vector3 facing, int orientation, float yaw,
-        Vector3 builder, PhotonMessageInfo info)
+    private static DominoPlacementRequest CreateRequest(int player, int tileId, int mode, int targetTile, int targetEnd, int attachEnd)
     {
-        if (!HasAuthority || !EnsureMatchStarted())
-        {
-            return;
-        }
-
-        if (GetPlayerIndex(info.Sender) != player)
-        {
-            photonView.RPC(nameof(RpcRequestRejected), info.Sender, (int)DominoError.InvalidPlayer);
-            return;
-        }
-
-        DominoPlacementRequest request = new DominoPlacementRequest
-        {
-            PlayerIndex = player,
-            TileId = tileId,
-            Mode = (DominoPlacementMode)mode,
-            Target = new DominoEndRef(targetTile, (DominoEnd)targetEnd),
-            AttachEnd = (DominoEnd)attachEnd,
-            BendAngle = bend,
-            TiltAngle = tilt,
-            TwistAngle = twist,
-            GroundPoint = ground,
-            Facing = facing,
-            StartOrientation = (DominoStartOrientation)orientation,
-            StartYaw = yaw,
-            BuilderPosition = builder
-        };
-
-        DominoPlacementResolution resolution = dominoManager.ResolvePlacement(request);
-        if (!resolution.IsValid)
-        {
-            photonView.RPC(nameof(RpcRequestRejected), info.Sender, (int)resolution.Error);
-            return;
-        }
-
-        photonView.RPC(nameof(RpcApplyPlacement), RpcTarget.AllBufferedViaServer,
-            player, tileId, mode, targetTile, targetEnd, attachEnd, resolution.Pose.position, resolution.Pose.rotation);
-    }
-
-    [PunRPC]
-    private void RpcRequestDraw(int player, PhotonMessageInfo info)
-    {
-        if (!HasAuthority || !EnsureMatchStarted())
-        {
-            return;
-        }
-
-        if (GetPlayerIndex(info.Sender) != player)
-        {
-            photonView.RPC(nameof(RpcRequestRejected), info.Sender, (int)DominoError.InvalidPlayer);
-            return;
-        }
-
-        DominoError error = dominoManager.Match.ValidateDraw(player);
-        if (error != DominoError.None)
-        {
-            photonView.RPC(nameof(RpcRequestRejected), info.Sender, (int)error);
-            return;
-        }
-
-        photonView.RPC(nameof(RpcApplyDraw), RpcTarget.AllBufferedViaServer, player);
-    }
-
-    [PunRPC]
-    private void RpcRequestRejected(int error)
-    {
-        ShowLocalStatus(((DominoError)error).ToMessage());
-    }
-
-    [PunRPC]
-    private void RpcApplyPlacement(int player, int tileId, int mode, int targetTile, int targetEnd, int attachEnd,
-        Vector3 position, Quaternion rotation)
-    {
-        if (!EnsureMatchStarted())
-        {
-            return;
-        }
-
-        DominoPlacementRequest request = new DominoPlacementRequest
+        return new DominoPlacementRequest
         {
             PlayerIndex = player,
             TileId = tileId,
@@ -277,26 +162,62 @@ public class GameNetworkManager : MonoBehaviourPunCallbacks, IDominoNetworkBridg
             Target = new DominoEndRef(targetTile, (DominoEnd)targetEnd),
             AttachEnd = (DominoEnd)attachEnd
         };
+    }
 
-        DominoError error = dominoManager.ApplyAuthoritativePlacement(request, new Pose(position, rotation), out DominoTile tile);
-        if (player == LocalPlayerIndex)
+    [PunRPC]
+    private void RpcRequestPlacement(int player, int tileId, int mode, int targetTile, int targetEnd, int attachEnd,
+        float bend, float tilt, float twist, Vector3 ground, Vector3 facing, int orientation, float yaw,
+        Vector3 builder, PhotonMessageInfo info)
+    {
+        if (!IsValidRequest(player, info))
         {
-            ShowLocalStatus(error == DominoError.None ? "Ficha " + tile.Data + " colocada." : error.ToMessage());
+            return;
+        }
+
+        DominoPlacementRequest request = CreateRequest(player, tileId, mode, targetTile, targetEnd, attachEnd);
+        request.BendAngle = bend;
+        request.TiltAngle = tilt;
+        request.TwistAngle = twist;
+        request.GroundPoint = ground;
+        request.Facing = facing;
+        request.StartOrientation = (DominoStartOrientation)orientation;
+        request.StartYaw = yaw;
+        request.BuilderPosition = builder;
+
+        DominoPlacementResolution resolution = dominoManager.ResolvePlacement(request);
+        if (resolution.IsValid)
+        {
+            photonView.RPC(nameof(RpcApplyPlacement), RpcTarget.AllBufferedViaServer,
+                player, tileId, mode, targetTile, targetEnd, attachEnd, resolution.Pose.position, resolution.Pose.rotation);
+        }
+    }
+
+    [PunRPC]
+    private void RpcRequestDraw(int player, PhotonMessageInfo info)
+    {
+        if (IsValidRequest(player, info) && dominoManager.Match.ValidateDraw(player) == DominoError.None)
+        {
+            photonView.RPC(nameof(RpcApplyDraw), RpcTarget.AllBufferedViaServer, player);
+        }
+    }
+
+    [PunRPC]
+    private void RpcApplyPlacement(int player, int tileId, int mode, int targetTile, int targetEnd, int attachEnd,
+        Vector3 position, Quaternion rotation)
+    {
+        if (EnsureMatchStarted())
+        {
+            dominoManager.ApplyAuthoritativePlacement(
+                CreateRequest(player, tileId, mode, targetTile, targetEnd, attachEnd), new Pose(position, rotation), out _);
         }
     }
 
     [PunRPC]
     private void RpcApplyDraw(int player)
     {
-        if (!EnsureMatchStarted())
+        if (EnsureMatchStarted())
         {
-            return;
-        }
-
-        DominoError error = dominoManager.TryDraw(player, out DominoData drawn);
-        if (player == LocalPlayerIndex)
-        {
-            ShowLocalStatus(error == DominoError.None ? "Robaste la ficha " + drawn + "." : error.ToMessage());
+            dominoManager.TryDraw(player, out _);
         }
     }
 
@@ -317,22 +238,26 @@ public class GameNetworkManager : MonoBehaviourPunCallbacks, IDominoNetworkBridg
             return;
         }
 
-        if (gameMode != null)
-        {
-            gameMode.ReportKill(killer, victim);
-        }
-
-        bool eliminated = gameMode == null || gameMode.Scoreboard == null || gameMode.Scoreboard.IsEliminated(victim);
-        if (eliminated && PlayerNetwork.TryGet(victim, out PlayerNetwork avatar))
+        gameMode.ReportKill(killer, victim);
+        if (gameMode.Scoreboard.IsEliminated(victim) && PlayerNetwork.TryGet(victim, out PlayerNetwork avatar))
         {
             avatar.HandleDeath();
         }
     }
 
     [PunRPC]
+    private void RpcPlayerLeft(int player)
+    {
+        if (EnsureMatchStarted())
+        {
+            gameMode.ReportLeave(player);
+        }
+    }
+
+    [PunRPC]
     private void RpcTimeUp()
     {
-        if (EnsureMatchStarted() && gameMode != null)
+        if (EnsureMatchStarted())
         {
             gameMode.EndByTime();
         }
@@ -345,24 +270,14 @@ public class GameNetworkManager : MonoBehaviourPunCallbacks, IDominoNetworkBridg
             return dominoManager.IsReady;
         }
 
-        if (dominoManager == null)
-        {
-            Debug.LogError("GameNetworkManager: asigna el DominoManager en el Inspector.", this);
-            return false;
-        }
-
         matchStarted = true;
-        object seedValue = null;
-        PhotonNetwork.CurrentRoom?.CustomProperties.TryGetValue(LobbyMenu.SeedKey, out seedValue);
-        if (!(seedValue is int seed))
+        if (!(RoomProperties.TryGetValue(LobbyMenu.SeedKey, out object seedValue) && seedValue is int seed))
         {
             seed = 17;
             foreach (char c in PhotonNetwork.CurrentRoom.Name)
             {
                 seed = seed * 31 + c;
             }
-
-            Debug.LogWarning("GameNetworkManager: la sala no tenía semilla; se usa una derivada del código.", this);
         }
 
         if (!dominoManager.StartMatch(seed))
@@ -370,16 +285,15 @@ public class GameNetworkManager : MonoBehaviourPunCallbacks, IDominoNetworkBridg
             return false;
         }
 
-        if (gameMode != null)
-        {
-            int count = PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(LobbyMenu.OrderKey, out object orderValue) &&
-                        orderValue is int[] order
-                ? order.Length
-                : PhotonNetwork.CurrentRoom.PlayerCount;
-            gameMode.SetParticipants(count);
-        }
-
+        gameMode.SetParticipants(TryGetOrder(out int[] order) ? order.Length : PhotonNetwork.CurrentRoom.PlayerCount);
         return true;
+    }
+
+    private static bool TryGetOrder(out int[] order)
+    {
+        order = null;
+        return PhotonNetwork.CurrentRoom != null && RoomProperties.TryGetValue(LobbyMenu.OrderKey, out object value) &&
+               (order = value as int[]) != null;
     }
 
     public static int GetPlayerIndex(Player player)
@@ -389,55 +303,11 @@ public class GameNetworkManager : MonoBehaviourPunCallbacks, IDominoNetworkBridg
             return -1;
         }
 
-        if (PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(LobbyMenu.OrderKey, out object value) && value is int[] order)
+        if (TryGetOrder(out int[] order))
         {
             return Array.IndexOf(order, player.ActorNumber);
         }
 
-        int index = 0;
-        foreach (Player other in PhotonNetwork.PlayerList)
-        {
-            if (other.ActorNumber < player.ActorNumber)
-            {
-                index++;
-            }
-        }
-
-        return index;
-    }
-
-    private Pose GetSpawnPose(int index)
-    {
-        if (spawnPoints != null && spawnPoints.Length > 0)
-        {
-            Transform point = spawnPoints[Mathf.Clamp(index, 0, spawnPoints.Length - 1)];
-            if (point != null)
-            {
-                return new Pose(point.position, point.rotation);
-            }
-        }
-
-        return new Pose(transform.position + Vector3.right * (index * 3f), transform.rotation);
-    }
-
-    private void SpawnOffline()
-    {
-        GameObject prefab = Resources.Load<GameObject>(playerPrefabPath);
-        if (prefab == null)
-        {
-            Debug.LogError("GameNetworkManager: no existe el prefab 'Resources/" + playerPrefabPath + "'.", this);
-            return;
-        }
-
-        Pose spawn = GetSpawnPose(0);
-        Instantiate(prefab, spawn.position, spawn.rotation);
-    }
-
-    private static void ShowLocalStatus(string message)
-    {
-        if (BuildingManager.Local != null)
-        {
-            BuildingManager.Local.ShowStatus(message);
-        }
+        return Array.FindAll(PhotonNetwork.PlayerList, other => other.ActorNumber < player.ActorNumber).Length;
     }
 }

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Photon.Pun;
 using Photon.Realtime;
 using TMPro;
@@ -20,34 +21,29 @@ public class LobbyMenu : MonoBehaviourPunCallbacks
     [SerializeField] private string gameSceneName = "GameScene";
 
     [Header("Panel 1: lobbys disponibles")]
-    [Tooltip("Panel inicial: lista de lobbys abiertas + botón Crear.")]
     [UnityEngine.Serialization.FormerlySerializedAs("joinPanel")]
     [SerializeField] private GameObject lobbyListPanel;
     [Tooltip("Contenedor (con Vertical Layout Group) donde aparece un botón por cada lobby.")]
     [SerializeField] private Transform roomListContent;
     [Tooltip("Botón con un texto TMP hijo; se usa como plantilla para cada lobby de la lista.")]
     [SerializeField] private Button roomButtonTemplate;
-    [Tooltip("Opcional: texto que se muestra cuando no hay lobbys abiertas.")]
     [SerializeField] private TMP_Text emptyListText;
     [SerializeField] private Button createButton;
     [Tooltip("Largo del código de sala que se genera automáticamente.")]
     [SerializeField, Range(4, 8)] private int roomCodeLength = 5;
-    [Tooltip("Opcional: unirse escribiendo el código (para lobbys que no salgan en la lista).")]
-    [SerializeField] private TMP_InputField joinRoomNameInput;
-    [SerializeField] private Button joinButton;
 
     [Header("Panel 2: dentro de la lobby")]
-    [Tooltip("Se muestra al crear o entrar a una lobby: código, jugadores y botón para iniciar.")]
     [SerializeField] private GameObject roomPanel;
-    [Tooltip("Muestra el código de la sala para compartirlo.")]
     [SerializeField] private TMP_Text roomCodeText;
     [SerializeField] private TMP_Text playersText;
     [SerializeField] private Button startGameButton;
     [SerializeField] private Button leaveRoomButton;
 
-    [Header("General (opcional)")]
-    [SerializeField] private TMP_InputField playerNameInput;
+    [Header("General")]
     [SerializeField] private TMP_Text statusText;
+    [SerializeField] private Button quitButton;
+
+    private const string CodeChars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     private bool waitingToStart;
     private readonly Dictionary<string, RoomInfo> rooms = new Dictionary<string, RoomInfo>();
@@ -56,16 +52,14 @@ public class LobbyMenu : MonoBehaviourPunCallbacks
     private void Start()
     {
         PhotonNetwork.AutomaticallySyncScene = true;
-
-        AddListener(createButton, CreateRoom);
-        AddListener(joinButton, JoinRoomByName);
-        AddListener(startGameButton, StartGame);
-        AddListener(leaveRoomButton, LeaveRoom);
-        if (roomButtonTemplate != null)
+        createButton.onClick.AddListener(CreateRoom);
+        startGameButton.onClick.AddListener(StartGame);
+        leaveRoomButton.onClick.AddListener(() => PhotonNetwork.LeaveRoom());
+        roomButtonTemplate.gameObject.SetActive(false);
+        if (quitButton != null)
         {
-            roomButtonTemplate.gameObject.SetActive(false);
+            quitButton.onClick.AddListener(QuitGame);
         }
-
         PlaceEmptyListText();
 
         Cursor.lockState = CursorLockMode.None;
@@ -97,97 +91,72 @@ public class LobbyMenu : MonoBehaviourPunCallbacks
 
     private void Update()
     {
-        bool inRoom = PhotonNetwork.InRoom;
-        bool listWrong = lobbyListPanel != null && lobbyListPanel.activeSelf == inRoom;
-        bool roomWrong = roomPanel != null && roomPanel.activeSelf != inRoom;
-        if (listWrong || roomWrong)
+        if (lobbyListPanel.activeSelf == PhotonNetwork.InRoom || roomPanel.activeSelf != PhotonNetwork.InRoom)
         {
             RefreshUi();
         }
     }
 
+    public void QuitGame()
+    {
+        PhotonNetwork.Disconnect();
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
+    }
+
+    private bool CanUseRooms()
+    {
+        if (PhotonNetwork.IsConnectedAndReady && !PhotonNetwork.InRoom)
+        {
+            if (string.IsNullOrEmpty(PhotonNetwork.NickName))
+            {
+                PhotonNetwork.NickName = "Jugador " + Random.Range(100, 999);
+            }
+
+            return true;
+        }
+
+        SetStatus("Espera a que termine de conectar con Photon.");
+        return false;
+    }
+
     public void CreateRoom()
     {
-        if (!CanUseRooms())
+        if (CanUseRooms())
         {
-            return;
+            string code = new string(Enumerable.Range(0, roomCodeLength).Select(_ => CodeChars[Random.Range(0, CodeChars.Length)]).ToArray());
+            SetStatus("Creando sala " + code + "...");
+            PhotonNetwork.CreateRoom(code, new RoomOptions { MaxPlayers = maxPlayers, IsVisible = true, IsOpen = true });
         }
-
-        ApplyNickName();
-        string code = GenerateRoomCode();
-        RoomOptions options = new RoomOptions { MaxPlayers = maxPlayers, IsVisible = true, IsOpen = true };
-        SetStatus("Creando sala " + code + "...");
-        PhotonNetwork.CreateRoom(code, options);
-    }
-
-    private string GenerateRoomCode()
-    {
-        const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        char[] code = new char[roomCodeLength];
-        for (int i = 0; i < code.Length; i++)
-        {
-            code[i] = chars[Random.Range(0, chars.Length)];
-        }
-
-        return new string(code);
-    }
-
-    public void JoinRoomByName()
-    {
-        string roomName = ReadInput(joinRoomNameInput).ToUpperInvariant();
-        if (string.IsNullOrEmpty(roomName))
-        {
-            SetStatus("Escribe el código de la sala.");
-            return;
-        }
-
-        JoinRoom(roomName);
     }
 
     public void JoinRoom(string roomName)
     {
-        if (!CanUseRooms())
+        if (CanUseRooms())
         {
-            return;
-        }
-
-        ApplyNickName();
-        SetStatus("Entrando a '" + roomName + "'...");
-        PhotonNetwork.JoinRoom(roomName);
-    }
-
-    public void LeaveRoom()
-    {
-        if (PhotonNetwork.InRoom)
-        {
-            PhotonNetwork.LeaveRoom();
+            SetStatus("Entrando a '" + roomName + "'...");
+            PhotonNetwork.JoinRoom(roomName);
         }
     }
 
     public void StartGame()
     {
         Room room = PhotonNetwork.CurrentRoom;
-        if (room == null || !PhotonNetwork.IsMasterClient)
+        if (room == null || !PhotonNetwork.IsMasterClient || room.PlayerCount < minPlayersToStart)
         {
             return;
         }
 
-        if (room.PlayerCount < minPlayersToStart)
-        {
-            SetStatus(string.Format("Se necesitan al menos {0} jugadores.", minPlayersToStart));
-            return;
-        }
-
-        int[] order = PhotonNetwork.PlayerList.Select(p => p.ActorNumber).OrderBy(n => n).ToArray();
-        ExitGames.Client.Photon.Hashtable props = new ExitGames.Client.Photon.Hashtable
+        room.SetCustomProperties(new ExitGames.Client.Photon.Hashtable
         {
             { SeedKey, Random.Range(int.MinValue, int.MaxValue) },
-            { OrderKey, order }
-        };
-        room.SetCustomProperties(props);
+            { OrderKey, PhotonNetwork.PlayerList.Select(p => p.ActorNumber).OrderBy(n => n).ToArray() }
+        });
         room.IsOpen = false;
         room.IsVisible = false;
-
         waitingToStart = true;
         SetStatus("Iniciando partida...");
     }
@@ -236,16 +205,14 @@ public class LobbyMenu : MonoBehaviourPunCallbacks
         if (returnCode == ErrorCode.GameIdAlreadyExists)
         {
             CreateRoom();
-            return;
         }
-
-        SetStatus("No se pudo crear la sala: " + message);
+        else
+        {
+            SetStatus("No se pudo crear la sala: " + message);
+        }
     }
 
-    public override void OnJoinRoomFailed(short returnCode, string message)
-    {
-        SetStatus("No se pudo entrar: " + message);
-    }
+    public override void OnJoinRoomFailed(short returnCode, string message) => SetStatus("No se pudo entrar: " + message);
 
     public override void OnJoinedRoom()
     {
@@ -261,20 +228,11 @@ public class LobbyMenu : MonoBehaviourPunCallbacks
         RefreshUi();
     }
 
-    public override void OnPlayerEnteredRoom(Player newPlayer)
-    {
-        RefreshUi();
-    }
+    public override void OnPlayerEnteredRoom(Player newPlayer) => RefreshUi();
 
-    public override void OnPlayerLeftRoom(Player otherPlayer)
-    {
-        RefreshUi();
-    }
+    public override void OnPlayerLeftRoom(Player otherPlayer) => RefreshUi();
 
-    public override void OnMasterClientSwitched(Player newMasterClient)
-    {
-        RefreshUi();
-    }
+    public override void OnMasterClientSwitched(Player newMasterClient) => RefreshUi();
 
     public override void OnDisconnected(DisconnectCause cause)
     {
@@ -285,74 +243,44 @@ public class LobbyMenu : MonoBehaviourPunCallbacks
     private void RefreshUi()
     {
         bool inRoom = PhotonNetwork.InRoom;
-        bool ready = PhotonNetwork.IsConnectedAndReady && !inRoom;
+        lobbyListPanel.SetActive(!inRoom);
+        roomPanel.SetActive(inRoom);
+        createButton.interactable = PhotonNetwork.IsConnectedAndReady && !inRoom;
+        leaveRoomButton.interactable = inRoom;
+        startGameButton.gameObject.SetActive(inRoom && PhotonNetwork.IsMasterClient);
+        startGameButton.interactable = inRoom && PhotonNetwork.CurrentRoom.PlayerCount >= minPlayersToStart;
 
-        SetActive(lobbyListPanel, !inRoom);
-        SetActive(roomPanel, inRoom);
-        SetInteractable(createButton, ready);
-        SetInteractable(joinButton, ready);
-        SetInteractable(leaveRoomButton, inRoom);
-
-        if (startGameButton != null)
+        if (!inRoom)
         {
-            startGameButton.gameObject.SetActive(inRoom && PhotonNetwork.IsMasterClient);
-            startGameButton.interactable = inRoom && PhotonNetwork.CurrentRoom.PlayerCount >= minPlayersToStart;
+            roomCodeText.text = string.Empty;
+            playersText.text = string.Empty;
+            return;
         }
 
-        if (roomCodeText != null)
+        Room room = PhotonNetwork.CurrentRoom;
+        roomCodeText.text = "Código: " + room.Name;
+        StringBuilder builder = new StringBuilder();
+        builder.AppendFormat("Jugadores: {0}/{1}\n", room.PlayerCount, room.MaxPlayers);
+        foreach (Player player in PhotonNetwork.PlayerList.OrderBy(p => p.ActorNumber))
         {
-            roomCodeText.text = inRoom ? "Código: " + PhotonNetwork.CurrentRoom.Name : string.Empty;
+            builder.Append("• ")
+                .Append(string.IsNullOrEmpty(player.NickName) ? "Jugador " + player.ActorNumber : player.NickName)
+                .Append(player.IsMasterClient ? " (anfitrión)" : string.Empty)
+                .Append(player.IsLocal ? " ← tú" : string.Empty)
+                .Append('\n');
         }
 
-        if (playersText != null)
+        if (!PhotonNetwork.IsMasterClient)
         {
-            if (!inRoom)
-            {
-                playersText.text = string.Empty;
-            }
-            else
-            {
-                Room room = PhotonNetwork.CurrentRoom;
-                System.Text.StringBuilder builder = new System.Text.StringBuilder();
-                builder.AppendFormat("Jugadores: {0}/{1}\n", room.PlayerCount, room.MaxPlayers);
-                foreach (Player player in PhotonNetwork.PlayerList.OrderBy(p => p.ActorNumber))
-                {
-                    builder.Append("• ").Append(DisplayName(player));
-                    if (player.IsMasterClient)
-                    {
-                        builder.Append(" (anfitrión)");
-                    }
-
-                    if (player.IsLocal)
-                    {
-                        builder.Append(" ← tú");
-                    }
-
-                    builder.Append('\n');
-                }
-
-                if (!PhotonNetwork.IsMasterClient)
-                {
-                    builder.Append("Esperando a que el anfitrión inicie...");
-                }
-
-                playersText.text = builder.ToString();
-            }
+            builder.Append("Esperando a que el anfitrión inicie...");
         }
+
+        playersText.text = builder.ToString();
     }
 
     private void RebuildRoomList()
     {
-        if (emptyListText != null)
-        {
-            emptyListText.text = rooms.Count == 0 ? "No hay lobbys abiertas. ¡Crea una!" : string.Empty;
-        }
-
-        if (roomListContent == null || roomButtonTemplate == null)
-        {
-            return;
-        }
-
+        emptyListText.text = rooms.Count == 0 ? "No hay lobbys abiertas. ¡Crea una!" : string.Empty;
         foreach (GameObject button in roomButtons)
         {
             Destroy(button);
@@ -364,12 +292,8 @@ public class LobbyMenu : MonoBehaviourPunCallbacks
             Button button = Instantiate(roomButtonTemplate, roomListContent);
             button.gameObject.SetActive(true);
             string roomName = info.Name;
-            TMP_Text label = button.GetComponentInChildren<TMP_Text>(true);
-            if (label != null)
-            {
-                label.text = string.Format("Lobby {0}   ·   {1}/{2} jugadores", roomName, info.PlayerCount, info.MaxPlayers);
-            }
-
+            button.GetComponentInChildren<TMP_Text>(true).text =
+                string.Format("Lobby {0}   ·   {1}/{2} jugadores", roomName, info.PlayerCount, info.MaxPlayers);
             button.onClick.AddListener(() => JoinRoom(roomName));
             roomButtons.Add(button.gameObject);
         }
@@ -377,11 +301,6 @@ public class LobbyMenu : MonoBehaviourPunCallbacks
 
     private void PlaceEmptyListText()
     {
-        if (emptyListText == null || roomListContent == null)
-        {
-            return;
-        }
-
         ScrollRect scroll = roomListContent.GetComponentInParent<ScrollRect>(true);
         RectTransform area = scroll != null ? (RectTransform)scroll.transform : (RectTransform)roomListContent;
         RectTransform rect = emptyListText.rectTransform;
@@ -405,64 +324,8 @@ public class LobbyMenu : MonoBehaviourPunCallbacks
         emptyListText.text = string.Empty;
     }
 
-    private bool CanUseRooms()
-    {
-        if (PhotonNetwork.IsConnectedAndReady && !PhotonNetwork.InRoom)
-        {
-            return true;
-        }
-
-        SetStatus("Espera a que termine de conectar con Photon.");
-        return false;
-    }
-
-    private void ApplyNickName()
-    {
-        string nick = ReadInput(playerNameInput);
-        PhotonNetwork.NickName = string.IsNullOrEmpty(nick) ? "Jugador " + Random.Range(100, 999) : nick;
-    }
-
-    private static string DisplayName(Player player)
-    {
-        return string.IsNullOrEmpty(player.NickName) ? "Jugador " + player.ActorNumber : player.NickName;
-    }
-
-    private static string ReadInput(TMP_InputField input)
-    {
-        return input != null ? input.text.Trim() : string.Empty;
-    }
-
     private void SetStatus(string message)
     {
-        if (statusText != null)
-        {
-            statusText.text = message;
-        }
-
-        Debug.Log("[Lobby] " + message);
-    }
-
-    private static void AddListener(Button button, UnityEngine.Events.UnityAction action)
-    {
-        if (button != null)
-        {
-            button.onClick.AddListener(action);
-        }
-    }
-
-    private static void SetActive(GameObject target, bool active)
-    {
-        if (target != null)
-        {
-            target.SetActive(active);
-        }
-    }
-
-    private static void SetInteractable(Button button, bool interactable)
-    {
-        if (button != null)
-        {
-            button.interactable = interactable;
-        }
+        statusText.text = message;
     }
 }

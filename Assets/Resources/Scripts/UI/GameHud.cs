@@ -8,15 +8,15 @@ public class GameHud : MonoBehaviour
     [SerializeField] private DominoGameMode gameMode;
     [SerializeField] private GameNetworkManager networkManager;
 
-    [Header("Tu UI")]
-    [Tooltip("Imagen con Image Type = Filled (el Timer).")]
+    [Header("UI")]
+    [Tooltip("el Timer")]
     [SerializeField] private Image timerFill;
-    [Tooltip("Texto de munición (el Text (TMP) dentro de Balas).")]
+    [Tooltip("Balas")]
     [SerializeField] private TMP_Text ammoText;
-    [Tooltip("Opcional: imagen Filled de la vida (Vida).")]
+    [Tooltip("Vida")]
     [SerializeField] private Image healthFill;
 
-    [Header("Pantalla de fin (opcional; se genera si está vacía)")]
+    [Header("Pantalla de fin")]
     [SerializeField] private GameObject endScreen;
     [SerializeField] private TMP_Text endTitle;
     [SerializeField] private TMP_Text endDetail;

@@ -64,11 +64,8 @@ public class BuildingManager : MonoBehaviour
     private DominoPlacementRequest currentRequest;
     private DominoPlacementResolution currentResolution;
 
-    public int LocalPlayerIndex => localPlayerIndex;
     public int SelectedTileId => selectedTileId;
     public bool HasSelection => selectedTileId >= 0;
-    public bool IsPreviewValid => hasRequest && currentResolution.IsValid;
-    public string StatusMessage { get; private set; } = string.Empty;
     public DominoManager Manager => dominoManager;
 
     public static BuildingManager Local { get; private set; }
@@ -76,7 +73,6 @@ public class BuildingManager : MonoBehaviour
     public static event Action<BuildingManager> LocalReady;
 
     public event Action<int> SelectionChanged;
-    public event Action<int> LocalPlayerChanged;
 
     private void Awake()
     {
@@ -89,14 +85,13 @@ public class BuildingManager : MonoBehaviour
         if (dominoManager == null)
         {
             dominoManager = FindAnyObjectByType<DominoManager>();
-            if (dominoManager == null)
-            {
-                Debug.LogError("BuildingManager: asigna un DominoManager en el Inspector.", this);
-                enabled = false;
-                return;
-            }
+        }
 
-            Debug.LogWarning("BuildingManager: DominoManager no estaba asignado; se encontró uno en la escena.", this);
+        if (dominoManager == null)
+        {
+            Debug.LogError("BuildingManager: no hay un DominoManager en la escena.", this);
+            enabled = false;
+            return;
         }
 
         if (placementPreview == null && !TryGetComponent(out placementPreview))
@@ -115,7 +110,7 @@ public class BuildingManager : MonoBehaviour
         if (dominoManager != null)
         {
             dominoManager.InventoryChanged += OnInventoryChanged;
-            dominoManager.MatchStarted += OnMatchStarted;
+            dominoManager.MatchStarted += Deselect;
         }
 
         Local = this;
@@ -127,7 +122,7 @@ public class BuildingManager : MonoBehaviour
         if (dominoManager != null)
         {
             dominoManager.InventoryChanged -= OnInventoryChanged;
-            dominoManager.MatchStarted -= OnMatchStarted;
+            dominoManager.MatchStarted -= Deselect;
         }
 
         if (Local == this)
@@ -146,10 +141,15 @@ public class BuildingManager : MonoBehaviour
             return;
         }
 
-        HandleInput();
+        bool hasControl = Cursor.lockState == CursorLockMode.Locked;
+        if (hasControl)
+        {
+            HandleInput();
+        }
+
         UpdatePreview();
 
-        if (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame)
+        if (hasControl && Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame)
         {
             ConfirmPlacement();
         }
@@ -160,113 +160,43 @@ public class BuildingManager : MonoBehaviour
         return dominoManager != null ? dominoManager.GetInventory(localPlayerIndex) : null;
     }
 
-    public bool SelectTile(int tileId)
+    private void SetSelection(int tileId)
     {
-        DominoInventory inventory = GetLocalInventory();
-        if (inventory == null || !inventory.Contains(tileId))
-        {
-            StatusMessage = "Esa ficha no está en tu inventario.";
-            return false;
-        }
-
-        if (selectedTileId != tileId)
-        {
-            selectedTileId = tileId;
-            ResetRotation();
-            SelectionChanged?.Invoke(selectedTileId);
-        }
-
-        return true;
-    }
-
-    public void Deselect()
-    {
-        if (selectedTileId < 0)
-        {
-            return;
-        }
-
-        selectedTileId = -1;
-        HidePreview();
-        SelectionChanged?.Invoke(-1);
-    }
-
-    public void ToggleSlot(int slotIndex)
-    {
-        DominoInventory inventory = GetLocalInventory();
-        if (inventory == null || slotIndex < 0 || slotIndex >= inventory.Count)
-        {
-            return;
-        }
-
-        int tileId = inventory.Tiles[slotIndex].Id;
         if (tileId == selectedTileId)
         {
-            Deselect();
-        }
-        else
-        {
-            SelectTile(tileId);
-        }
-    }
-
-    public void CycleSelection(int direction)
-    {
-        DominoInventory inventory = GetLocalInventory();
-        if (inventory == null || inventory.Count == 0)
-        {
             return;
         }
 
-        int current = selectedTileId >= 0 ? inventory.IndexOf(selectedTileId) : (direction > 0 ? -1 : 0);
-        int next = ((current + direction) % inventory.Count + inventory.Count) % inventory.Count;
-        SelectTile(inventory.Tiles[next].Id);
+        selectedTileId = tileId;
+        ResetRotation();
+        if (tileId < 0)
+        {
+            HidePreview();
+        }
+
+        SelectionChanged?.Invoke(tileId);
     }
+
+    public void Deselect() => SetSelection(-1);
 
     public void SetLocalPlayerIndex(int playerIndex)
     {
-        int clamped = Mathf.Clamp(playerIndex, 0, Mathf.Max(0, dominoManager.PlayerCount - 1));
-        if (clamped == localPlayerIndex)
-        {
-            return;
-        }
-
         Deselect();
-        localPlayerIndex = clamped;
-        LocalPlayerChanged?.Invoke(localPlayerIndex);
-    }
-
-    public void ShowStatus(string message)
-    {
-        StatusMessage = message;
-    }
-
-    public DominoError TryDraw()
-    {
-        if (DominoNetwork.IsOnline)
-        {
-            DominoNetwork.Bridge.RequestDraw(localPlayerIndex);
-            StatusMessage = "Robando ficha...";
-            return DominoError.None;
-        }
-
-        DominoError error = dominoManager.TryDraw(localPlayerIndex, out DominoData drawn);
-        StatusMessage = error == DominoError.None ? "Robaste la ficha " + drawn + "." : error.ToMessage();
-        return error;
+        localPlayerIndex = Mathf.Clamp(playerIndex, 0, Mathf.Max(0, dominoManager.PlayerCount - 1));
+        SelectionChanged?.Invoke(selectedTileId);
     }
 
     private void HandleInput()
     {
+        DominoInventory inventory = GetLocalInventory();
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null)
         {
-            for (int i = 0; i < SlotKeys.Length; i++)
+            int slot = Array.FindIndex(SlotKeys, key => keyboard[key].wasPressedThisFrame);
+            if (slot >= 0 && inventory != null && slot < inventory.Count)
             {
-                if (keyboard[SlotKeys[i]].wasPressedThisFrame)
-                {
-                    ToggleSlot(i);
-                    break;
-                }
+                int tileId = inventory.Tiles[slot].Id;
+                SetSelection(tileId == selectedTileId ? -1 : tileId);
             }
 
             if (keyboard[deselectKey].wasPressedThisFrame)
@@ -276,53 +206,61 @@ public class BuildingManager : MonoBehaviour
 
             if (dominoManager.DrawEnabled && keyboard[drawKey].wasPressedThisFrame)
             {
-                TryDraw();
+                DominoNetwork.Bridge.RequestDraw(localPlayerIndex);
             }
 
             if (HasSelection)
             {
-                float rotate = ((keyboard[rotateRightKey].isPressed ? 1f : 0f) -
-                                (keyboard[rotateLeftKey].isPressed ? 1f : 0f)) * Time.deltaTime;
-                bool toggle = keyboard[toggleKey].wasPressedThisFrame;
-                bool connecting = hasRequest && currentRequest.Mode == DominoPlacementMode.Connect;
-
-                if (keyboard[resetRotationKey].wasPressedThisFrame)
-                {
-                    ResetRotation();
-                }
-
-                if (connecting)
-                {
-                    float limit = DominoPlacementSolver.MaxBendAngle;
-                    float tilt = ((keyboard[tiltUpKey].isPressed ? 1f : 0f) -
-                                  (keyboard[tiltDownKey].isPressed ? 1f : 0f)) * Time.deltaTime;
-                    bendAngle = Mathf.Clamp(bendAngle + rotate * bendSpeed, -limit, limit);
-                    tiltAngle = Mathf.Clamp(tiltAngle + tilt * tiltSpeed, -limit, limit);
-                    if (toggle)
-                    {
-                        twistAngle = Mathf.Repeat(twistAngle + twistStep, 360f);
-                    }
-                }
-                else
-                {
-                    startYaw = Mathf.Repeat(startYaw + rotate * startYawSpeed, 360f);
-                    if (toggle)
-                    {
-                        startOrientation = startOrientation == DominoStartOrientation.Vertical
-                            ? DominoStartOrientation.Horizontal
-                            : DominoStartOrientation.Vertical;
-                    }
-                }
+                HandleRotation(keyboard);
             }
         }
 
         Mouse mouse = Mouse.current;
-        if (useScrollWheel && mouse != null)
+        if (useScrollWheel && mouse != null && inventory != null && inventory.Count > 0)
         {
             float scroll = mouse.scroll.ReadValue().y;
             if (Mathf.Abs(scroll) > 0.01f)
             {
-                CycleSelection(scroll > 0f ? -1 : 1);
+                int direction = scroll > 0f ? -1 : 1;
+                int current = HasSelection ? inventory.IndexOf(selectedTileId) : (direction > 0 ? -1 : 0);
+                SetSelection(inventory.Tiles[(int)Mathf.Repeat(current + direction, inventory.Count)].Id);
+            }
+        }
+    }
+
+    private static float Axis(Keyboard keyboard, Key negative, Key positive)
+    {
+        return ((keyboard[positive].isPressed ? 1f : 0f) - (keyboard[negative].isPressed ? 1f : 0f)) * Time.deltaTime;
+    }
+
+    private void HandleRotation(Keyboard keyboard)
+    {
+        float rotate = Axis(keyboard, rotateLeftKey, rotateRightKey);
+        bool toggle = keyboard[toggleKey].wasPressedThisFrame;
+
+        if (keyboard[resetRotationKey].wasPressedThisFrame)
+        {
+            ResetRotation();
+        }
+
+        if (hasRequest && currentRequest.Mode == DominoPlacementMode.Connect)
+        {
+            float limit = DominoPlacementSolver.MaxBendAngle;
+            bendAngle = Mathf.Clamp(bendAngle + rotate * bendSpeed, -limit, limit);
+            tiltAngle = Mathf.Clamp(tiltAngle + Axis(keyboard, tiltDownKey, tiltUpKey) * tiltSpeed, -limit, limit);
+            if (toggle)
+            {
+                twistAngle = Mathf.Repeat(twistAngle + twistStep, 360f);
+            }
+        }
+        else
+        {
+            startYaw = Mathf.Repeat(startYaw + rotate * startYawSpeed, 360f);
+            if (toggle)
+            {
+                startOrientation = startOrientation == DominoStartOrientation.Vertical
+                    ? DominoStartOrientation.Horizontal
+                    : DominoStartOrientation.Vertical;
             }
         }
     }
@@ -333,7 +271,6 @@ public class BuildingManager : MonoBehaviour
         if (!HasSelection)
         {
             HidePreview();
-            StatusMessage = string.Empty;
             return;
         }
 
@@ -344,19 +281,14 @@ public class BuildingManager : MonoBehaviour
             return;
         }
 
-        Camera cameraToUse = GetCamera();
-        if (cameraToUse == null)
+        if (buildCamera == null || !buildCamera.isActiveAndEnabled)
         {
-            HidePreview();
-            StatusMessage = "No hay cámara: asigna Build Camera o etiqueta una cámara como MainCamera.";
-            return;
+            buildCamera = Camera.main;
         }
 
-        Ray ray = cameraToUse.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
-        if (!TryBuildRequest(ray, selected, out currentRequest, out string status))
+        if (buildCamera == null || !TryBuildRequest(buildCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f)), selected, out currentRequest))
         {
             HidePreview();
-            StatusMessage = status;
             return;
         }
 
@@ -370,11 +302,9 @@ public class BuildingManager : MonoBehaviour
         {
             placementPreview.Hide();
         }
-
-        StatusMessage = currentResolution.IsValid ? status : currentResolution.Error.ToMessage();
     }
 
-    private bool TryBuildRequest(Ray ray, DominoData selected, out DominoPlacementRequest request, out string status)
+    private bool TryBuildRequest(Ray ray, DominoData selected, out DominoPlacementRequest request)
     {
         request = default;
         float maxDistance = dominoManager.MaxBuildDistance;
@@ -387,42 +317,19 @@ public class BuildingManager : MonoBehaviour
 
         if (TryFindTargetEnd(ray, hasHit ? hit.point : Vector3.zero, hitTile, maxDistance, out DominoEndRef target, out int targetValue))
         {
-            bool matches = DominoValidator.TryGetMatchingEnd(selected, targetValue, DominoEnd.Left, out DominoEnd attachEnd);
+            DominoValidator.TryGetMatchingEnd(selected, targetValue, DominoEnd.Left, out DominoEnd attachEnd);
             request = DominoPlacementRequest.Connect(
                 localPlayerIndex, selected.Id, target, attachEnd, bendAngle, tiltAngle, twistAngle, ray.origin);
-            status = matches
-                ? string.Format(
-                    "Conectar {0} al {1}. Doblar {2:0}° (Q/E) · Inclinar {3:0}° (Z/C) · Girar {4:0}° (T) · V enderezar · Clic derecho colocar.",
-                    selected, targetValue, bendAngle, tiltAngle, twistAngle)
-                : string.Format("La ficha {0} no tiene el valor {1}.", selected, targetValue);
             return true;
         }
 
-        if (hitTile != null)
+        if (hitTile != null || !dominoManager.AllowNewStructures || !hasHit || hit.normal.y < minGroundNormalY)
         {
-            status = "Esa ficha no tiene extremos libres.";
             return false;
         }
 
-        if (!dominoManager.AllowNewStructures)
-        {
-            status = "Apunta a un extremo libre de una estructura para conectar tu ficha.";
-            return false;
-        }
-
-        if (hasHit && hit.normal.y >= minGroundNormalY)
-        {
-            Vector3 facing = -ray.direction;
-            request = DominoPlacementRequest.NewStructure(localPlayerIndex, selected.Id, hit.point, facing, startOrientation, startYaw, ray.origin);
-            status = string.Format("Nueva estructura con {0} ({1}). Clic derecho para colocar (Q/E girar, T orientación).",
-                selected, startOrientation == DominoStartOrientation.Vertical ? "vertical" : "horizontal");
-            return true;
-        }
-
-        status = hasHit
-            ? "Superficie demasiado inclinada para apoyar una ficha."
-            : "Apunta a un extremo libre o al suelo dentro del alcance.";
-        return false;
+        request = DominoPlacementRequest.NewStructure(localPlayerIndex, selected.Id, hit.point, -ray.direction, startOrientation, startYaw, ray.origin);
+        return true;
     }
 
     private bool TryFindTargetEnd(Ray ray, Vector3 hitPoint, DominoTile hitTile, float maxDistance, out DominoEndRef best, out int bestValue)
@@ -434,44 +341,24 @@ public class BuildingManager : MonoBehaviour
 
         foreach (DominoEndRef end in endBuffer)
         {
-            if (!dominoManager.TryGetPlacedTile(end.TileId, out DominoTile tile))
+            if (!dominoManager.TryGetPlacedTile(end.TileId, out DominoTile tile) || (hitTile != null && end.TileId != hitTile.TileId))
             {
                 continue;
             }
 
             Vector3 point = tile.GetEndWorldPosition(end.End);
             Vector3 toPoint = point - ray.origin;
-            if (toPoint.magnitude > maxDistance)
+            float along = Vector3.Dot(toPoint, ray.direction);
+            if (toPoint.magnitude > maxDistance || (hitTile == null && along < 0f))
             {
                 continue;
             }
 
-            float score;
-            if (hitTile != null)
-            {
-                if (end.TileId != hitTile.TileId)
-                {
-                    continue;
-                }
-
-                score = Vector3.Distance(point, hitPoint);
-            }
-            else
-            {
-                float along = Vector3.Dot(toPoint, ray.direction);
-                if (along < 0f)
-                {
-                    continue;
-                }
-
-                score = Vector3.Distance(point, ray.origin + ray.direction * along);
-                if (score > connectionAimRadius)
-                {
-                    continue;
-                }
-            }
-
-            if (score < bestScore && dominoManager.Match.TryGetEndValue(end, out int value))
+            float score = hitTile != null
+                ? Vector3.Distance(point, hitPoint)
+                : Vector3.Distance(point, ray.origin + ray.direction * along);
+            if ((hitTile != null || score <= connectionAimRadius) && score < bestScore &&
+                dominoManager.Match.TryGetEndValue(end, out int value))
             {
                 bestScore = score;
                 best = end;
@@ -485,20 +372,13 @@ public class BuildingManager : MonoBehaviour
     private bool TryRaycast(Ray ray, float maxDistance, out RaycastHit closest)
     {
         closest = default;
-        int count = Physics.RaycastNonAlloc(ray, hitBuffer, maxDistance, aimMask, QueryTriggerInteraction.Ignore);
-        float closestDistance = float.MaxValue;
         bool found = false;
+        int count = Physics.RaycastNonAlloc(ray, hitBuffer, maxDistance, aimMask, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count; i++)
         {
             RaycastHit hit = hitBuffer[i];
-            if (builderRoot != null && hit.collider.transform.IsChildOf(builderRoot))
+            if ((builderRoot == null || !hit.collider.transform.IsChildOf(builderRoot)) && (!found || hit.distance < closest.distance))
             {
-                continue;
-            }
-
-            if (hit.distance < closestDistance)
-            {
-                closestDistance = hit.distance;
                 closest = hit;
                 found = true;
             }
@@ -509,37 +389,14 @@ public class BuildingManager : MonoBehaviour
 
     private void ConfirmPlacement()
     {
-        if (!HasSelection || !hasRequest)
+        if (!HasSelection || !hasRequest || !currentResolution.IsValid)
         {
             return;
         }
 
-        int tileId = selectedTileId;
-        if (DominoNetwork.IsOnline)
-        {
-            if (!currentResolution.IsValid)
-            {
-                StatusMessage = currentResolution.Error.ToMessage();
-                return;
-            }
-
-            DominoNetwork.Bridge.RequestPlacement(currentRequest);
-            placementPreview.Release(tileId);
-            Deselect();
-            StatusMessage = "Colocando ficha...";
-            return;
-        }
-
-        DominoError error = dominoManager.SubmitPlacement(currentRequest, out DominoTile placed);
-        if (error != DominoError.None)
-        {
-            StatusMessage = error.ToMessage();
-            return;
-        }
-
-        placementPreview.Release(tileId);
+        DominoNetwork.Bridge.RequestPlacement(currentRequest);
+        placementPreview.Release(selectedTileId);
         Deselect();
-        StatusMessage = "Ficha " + placed.Data + " colocada.";
     }
 
     private void ResetRotation()
@@ -547,16 +404,6 @@ public class BuildingManager : MonoBehaviour
         bendAngle = 0f;
         tiltAngle = 0f;
         twistAngle = 0f;
-    }
-
-    private Camera GetCamera()
-    {
-        if (buildCamera == null || !buildCamera.isActiveAndEnabled)
-        {
-            buildCamera = Camera.main;
-        }
-
-        return buildCamera;
     }
 
     private void HidePreview()
@@ -570,22 +417,13 @@ public class BuildingManager : MonoBehaviour
 
     private void OnInventoryChanged(int player)
     {
-        if (player != localPlayerIndex || selectedTileId < 0)
+        if (player == localPlayerIndex && HasSelection)
         {
-            return;
+            DominoInventory inventory = GetLocalInventory();
+            if (inventory == null || !inventory.Contains(selectedTileId))
+            {
+                Deselect();
+            }
         }
-
-        DominoInventory inventory = GetLocalInventory();
-        if (inventory == null || !inventory.Contains(selectedTileId))
-        {
-            Deselect();
-        }
-    }
-
-    private void OnMatchStarted()
-    {
-        localPlayerIndex = Mathf.Clamp(localPlayerIndex, 0, dominoManager.PlayerCount - 1);
-        Deselect();
-        LocalPlayerChanged?.Invoke(localPlayerIndex);
     }
 }

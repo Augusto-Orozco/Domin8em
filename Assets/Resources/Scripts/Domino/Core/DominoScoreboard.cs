@@ -80,21 +80,48 @@ public sealed class DominoScoreboard
         {
             Finish(DominoGameEndReason.ScoreLimit, new List<int> { killer });
         }
-        else if (AliveCount <= 1)
+        else
         {
-            List<int> survivors = new List<int>();
-            for (int player = 0; player < participantCount; player++)
-            {
-                if (!eliminated[player])
-                {
-                    survivors.Add(player);
-                }
-            }
-
-            Finish(DominoGameEndReason.LastStanding, survivors.Count > 0 ? survivors : new List<int> { killer });
+            CheckLastStanding(killer);
         }
 
         return true;
+    }
+
+    public bool RegisterLeave(int player)
+    {
+        if (IsOver || !IsValid(player) || eliminated[player])
+        {
+            return false;
+        }
+
+        eliminated[player] = true;
+        CheckLastStanding(-1);
+        return true;
+    }
+
+    private void CheckLastStanding(int fallbackWinner)
+    {
+        if (AliveCount > 1)
+        {
+            return;
+        }
+
+        List<int> survivors = new List<int>();
+        for (int player = 0; player < participantCount; player++)
+        {
+            if (!eliminated[player])
+            {
+                survivors.Add(player);
+            }
+        }
+
+        if (survivors.Count == 0 && fallbackWinner >= 0)
+        {
+            survivors.Add(fallbackWinner);
+        }
+
+        Finish(DominoGameEndReason.LastStanding, survivors);
     }
 
     public void EndByTime(DominoMatch match)

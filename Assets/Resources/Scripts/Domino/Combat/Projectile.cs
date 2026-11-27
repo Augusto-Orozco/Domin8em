@@ -11,8 +11,6 @@ public class Projectile : MonoBehaviour
     private Transform ownerRoot;
     private bool consumed;
 
-    public int OwnerPlayerIndex => ownerPlayerIndex;
-
     public void Initialize(float shotDamage, int ownerIndex, Transform shooterRoot)
     {
         damage = shotDamage;
@@ -21,15 +19,9 @@ public class Projectile : MonoBehaviour
         consumed = false;
     }
 
-    private void OnCollisionEnter(Collision collision)
-    {
-        Hit(collision.collider);
-    }
+    private void OnCollisionEnter(Collision collision) => Hit(collision.collider);
 
-    private void OnTriggerEnter(Collider other)
-    {
-        Hit(other);
-    }
+    private void OnTriggerEnter(Collider other) => Hit(other);
 
     private void Hit(Collider other)
     {

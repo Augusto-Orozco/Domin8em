@@ -22,7 +22,7 @@ public class PlayerNetwork : MonoBehaviourPun, IDominoAvatar, IPunObservable
 
     public int PlayerIndex { get; private set; }
 
-    public bool IsLocalAvatar => !PhotonNetwork.InRoom || photonView.IsMine;
+    public bool IsLocalAvatar => photonView.IsMine;
 
     public static bool TryGet(int playerIndex, out PlayerNetwork avatar)
     {
@@ -37,11 +37,7 @@ public class PlayerNetwork : MonoBehaviourPun, IDominoAvatar, IPunObservable
         networkPosition = transform.position;
         networkRotation = transform.rotation;
 
-        if (photonView.ObservedComponents == null)
-        {
-            photonView.ObservedComponents = new List<Component>();
-        }
-
+        photonView.ObservedComponents ??= new List<Component>();
         if (!photonView.ObservedComponents.Contains(this))
         {
             photonView.ObservedComponents.Add(this);
@@ -66,7 +62,7 @@ public class PlayerNetwork : MonoBehaviourPun, IDominoAvatar, IPunObservable
 
     private void Start()
     {
-        if (IsLocalAvatar && building != null && building.enabled && building.Manager != null)
+        if (IsLocalAvatar && building != null && building.enabled)
         {
             building.SetLocalPlayerIndex(PlayerIndex);
         }
@@ -170,7 +166,7 @@ public class PlayerNetwork : MonoBehaviourPun, IDominoAvatar, IPunObservable
 
     private void OnBulletFired(Vector3 position, Vector3 direction)
     {
-        if (PhotonNetwork.InRoom && photonView.IsMine)
+        if (photonView.IsMine)
         {
             photonView.RPC(nameof(RpcBullet), RpcTarget.Others, position, direction);
         }
@@ -187,7 +183,7 @@ public class PlayerNetwork : MonoBehaviourPun, IDominoAvatar, IPunObservable
 
     private void OnHealthChanged(PlayerHealth changed)
     {
-        if (PhotonNetwork.InRoom && PhotonNetwork.IsMasterClient)
+        if (PhotonNetwork.IsMasterClient)
         {
             photonView.RPC(nameof(RpcHealth), RpcTarget.Others, changed.CurrentHealth);
         }
