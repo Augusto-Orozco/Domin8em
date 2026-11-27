@@ -398,28 +398,46 @@ public class PlayerMovement : MonoBehaviour
         return component != null ? component : target.AddComponent<T>();
     }
 
+    private static readonly System.Collections.Generic.Stack<Projectile> BulletPool = new System.Collections.Generic.Stack<Projectile>();
+
+    private static void ReleaseBullet(Projectile bullet)
+    {
+        bullet.gameObject.SetActive(false);
+        BulletPool.Push(bullet);
+    }
+
+    private Projectile GetBullet(Vector3 position, Quaternion rotation)
+    {
+        while (BulletPool.Count > 0)
+        {
+            Projectile pooled = BulletPool.Pop();
+            if (pooled != null)
+            {
+                pooled.transform.SetPositionAndRotation(position, rotation);
+                return pooled;
+            }
+        }
+
+        GameObject bullet = Instantiate(bulletPrefab, position, rotation);
+        Rigidbody body = GetOrAdd<Rigidbody>(bullet);
+        body.useGravity = false;
+        body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        if (bullet.GetComponent<Collider>() == null)
+        {
+            bullet.AddComponent<SphereCollider>().radius = 0.15f;
+        }
+
+        return GetOrAdd<Projectile>(bullet);
+    }
+
     private void SpawnBullet(Vector3 position, Vector3 direction)
     {
-        GameObject bullet = Instantiate(bulletPrefab, position, Quaternion.LookRotation(direction));
-        Rigidbody bulletBody = GetOrAdd<Rigidbody>(bullet);
-        Collider bulletCollider = bullet.GetComponent<Collider>();
-        if (bulletCollider == null)
-        {
-            SphereCollider sphere = bullet.AddComponent<SphereCollider>();
-            sphere.radius = 0.15f;
-            bulletCollider = sphere;
-        }
-
-        bulletBody.useGravity = false;
-        bulletBody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-        bulletBody.linearVelocity = direction.normalized * bulletSpeed;
-
-        foreach (Collider playerCollider in GetComponentsInChildren<Collider>())
-        {
-            Physics.IgnoreCollision(bulletCollider, playerCollider);
-        }
-
-        GetOrAdd<Projectile>(bullet).Initialize(bulletDamage, playerHealth != null ? playerHealth.PlayerIndex : -1, transform);
-        Destroy(bullet, bulletLifetime);
+        Projectile bullet = GetBullet(position, Quaternion.LookRotation(direction));
+        bullet.Initialize(bulletDamage, playerHealth != null ? playerHealth.PlayerIndex : -1, transform, bulletLifetime, ReleaseBullet);
+        bullet.gameObject.SetActive(true);
+        Rigidbody body = bullet.GetComponent<Rigidbody>();
+        body.position = position;
+        body.linearVelocity = direction.normalized * bulletSpeed;
+        body.angularVelocity = Vector3.zero;
     }
 }

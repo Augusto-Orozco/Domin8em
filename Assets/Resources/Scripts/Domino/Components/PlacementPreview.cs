@@ -122,12 +122,41 @@ public class PlacementPreview : MonoBehaviour
         foreach (Renderer ghostRenderer in renderers)
         {
             ghostRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            ghostRenderer.receiveShadows = false;
+            ghostRenderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            ghostRenderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
         }
 
         root.SetActive(false);
         Ghost ghost = new Ghost { Root = root, Renderers = renderers };
         ghosts[data.Id] = ghost;
         return ghost;
+    }
+
+    private void EnsureSimpleMaterials()
+    {
+        if (validMaterial != null && invalidMaterial != null)
+        {
+            return;
+        }
+
+        Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
+        if (unlit == null)
+        {
+            return;
+        }
+
+        if (validMaterial == null)
+        {
+            validMaterial = new Material(unlit) { name = "PreviewValid" };
+            validMaterial.SetColor(BaseColorId, validColor);
+        }
+
+        if (invalidMaterial == null)
+        {
+            invalidMaterial = new Material(unlit) { name = "PreviewInvalid" };
+            invalidMaterial.SetColor(BaseColorId, invalidColor);
+        }
     }
 
     private void ApplyState(Ghost ghost, bool isValid)
@@ -139,6 +168,7 @@ public class PlacementPreview : MonoBehaviour
         }
 
         ghost.LastState = state;
+        EnsureSimpleMaterials();
         Material overrideMaterial = isValid ? validMaterial : invalidMaterial;
         Color color = isValid ? validColor : invalidColor;
         if (propertyBlock == null)
