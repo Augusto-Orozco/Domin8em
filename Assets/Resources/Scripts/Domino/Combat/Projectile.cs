@@ -5,7 +5,6 @@ using UnityEngine;
 public class Projectile : MonoBehaviour
 {
     [SerializeField, Min(0f)] private float damage = 10f;
-    [Tooltip("Desactivar la bala al impactar (si no, rebota y solo daña una vez).")]
     [SerializeField] private bool destroyOnHit = true;
 
     private int ownerPlayerIndex = -1;

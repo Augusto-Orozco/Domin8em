@@ -9,8 +9,6 @@ public class PlacementPreview : MonoBehaviour
 
     [SerializeField] private Color validColor = new Color(0.2f, 1f, 0.3f, 1f);
     [SerializeField] private Color invalidColor = new Color(1f, 0.2f, 0.2f, 1f);
-    [Tooltip("Opcional: materiales (p. ej. transparentes) que reemplazan a los del fantasma. " +
-             "Si están vacíos se tiñe el material original.")]
     [SerializeField] private Material validMaterial;
     [SerializeField] private Material invalidMaterial;
 

@@ -10,7 +10,6 @@ public class DamageFlash : MonoBehaviour
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
     [SerializeField] private Color flashColor = new Color(1f, 0.1f, 0.1f);
-    [Tooltip("Brillo extra (emisión) del destello; 0 para solo teñir.")]
     [SerializeField, Min(0f)] private float emissionIntensity = 2f;
     [SerializeField, Min(0.01f)] private float duration = 0.2f;
 

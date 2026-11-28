@@ -9,11 +9,8 @@ public class GameHud : MonoBehaviour
     [SerializeField] private GameNetworkManager networkManager;
 
     [Header("UI")]
-    [Tooltip("el Timer")]
     [SerializeField] private Image timerFill;
-    [Tooltip("Balas")]
     [SerializeField] private TMP_Text ammoText;
-    [Tooltip("Vida")]
     [SerializeField] private Image healthFill;
 
     [Header("Pantalla de fin")]
@@ -35,12 +32,12 @@ public class GameHud : MonoBehaviour
     {
         if (gameMode == null)
         {
-            gameMode = FindAnyObjectByType<DominoGameMode>();
+            gameMode = DominoGameMode.Instance;
         }
 
         if (networkManager == null)
         {
-            networkManager = FindAnyObjectByType<GameNetworkManager>();
+            networkManager = GameNetworkManager.Instance;
         }
 
         if (endScreen == null)

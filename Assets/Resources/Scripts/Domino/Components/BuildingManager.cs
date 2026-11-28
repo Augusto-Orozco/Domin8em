@@ -13,31 +13,22 @@ public class BuildingManager : MonoBehaviour
 
     [Header("Referencias")]
     [SerializeField] private DominoManager dominoManager;
-    [Tooltip("Si está vacío se busca/agrega en este mismo GameObject.")]
     [SerializeField] private PlacementPreview placementPreview;
-    [Tooltip("Cámara desde la que se apunta. Si está vacía se usa Camera.main.")]
     [SerializeField] private Camera buildCamera;
-    [Tooltip("Raíz del jugador: sus colliders se ignoran al apuntar. Si está vacía se usa la raíz de este objeto.")]
     [SerializeField] private Transform builderRoot;
 
     [Header("Jugador local")]
     [SerializeField, Range(0, DominoMatch.MaxPlayers - 1)] private int localPlayerIndex;
 
     [Header("Apuntado")]
-    [Tooltip("Distancia máxima entre el rayo de la mira y un extremo libre para considerarlo apuntado.")]
     [SerializeField, Min(0.1f)] private float connectionAimRadius = 1.5f;
     [SerializeField] private LayerMask aimMask = Physics.DefaultRaycastLayers;
-    [Tooltip("Inclinación máxima del suelo para iniciar una estructura (1 = totalmente plano).")]
     [SerializeField, Range(0f, 1f)] private float minGroundNormalY = 0.7f;
-    [Tooltip("Grados por segundo al girar una estructura nueva sobre el suelo mientras se mantiene Q/E.")]
     [SerializeField, Min(1f)] private float startYawSpeed = 90f;
 
-    [Header("Rotación al conectar (mantener presionado)")]
-    [Tooltip("Grados por segundo al doblar la ficha dentro del plano de la cara (mantener Q/E).")]
+    [Header("Rotación")]
     [SerializeField, Range(5f, 360f)] private float bendSpeed = 60f;
-    [Tooltip("Grados por segundo al inclinar la ficha fuera del plano (mantener Z/C).")]
     [SerializeField, Range(5f, 360f)] private float tiltSpeed = 60f;
-    [Tooltip("Grados por pulsación al girar la ficha sobre su propio eje (T).")]
     [SerializeField, Range(1f, 180f)] private float twistStep = 90f;
 
     [Header("Controles")]
@@ -84,12 +75,12 @@ public class BuildingManager : MonoBehaviour
 
         if (dominoManager == null)
         {
-            dominoManager = FindAnyObjectByType<DominoManager>();
+            dominoManager = DominoManager.Instance;
         }
 
         if (dominoManager == null)
         {
-            Debug.LogError("BuildingManager: no hay un DominoManager en la escena.", this);
+            Debug.LogError("No hay un DominoManager en la escena.", this);
             enabled = false;
             return;
         }

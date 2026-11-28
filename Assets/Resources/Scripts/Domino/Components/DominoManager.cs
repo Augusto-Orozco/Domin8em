@@ -3,48 +3,37 @@ using System.Collections.Generic;
 using UnityEngine;
 
 [DisallowMultipleComponent]
+[DefaultExecutionOrder(-300)]
 public class DominoManager : MonoBehaviour
 {
+    public static DominoManager Instance { get; private set; }
+
     [Header("Datos de fichas")]
-    [Tooltip("Opcional. Si está vacío se cargan los prefabs desde Resources/<ruta>.")]
     [SerializeField] private DominoSetData dominoSet;
     [SerializeField] private string resourcesFallbackPath = "Prefabs/Domino";
 
     [Header("Partida")]
     [SerializeField, Range(DominoMatch.MinPlayers, DominoMatch.MaxPlayers)] private int playerCount = 4;
-    [Tooltip("Fichas iniciales por jugador. Con la mula central quedan 27: 4 × 6 = 24 y 3 van a la bolsa global.")]
     [SerializeField, Range(1, 28)] private int initialHandSize = 6;
-    [Tooltip("Robo manual con la tecla de robar. Desactivado: las fichas se recuperan al matar.")]
     [SerializeField] private DominoDrawRule manualDrawRule = DominoDrawRule.Disabled;
-    [Tooltip("Permite iniciar estructuras sueltas en el suelo. Desactivado: solo se conecta a extremos libres.")]
     [SerializeField] private bool allowFreeStructures = false;
 
     [Header("Mula central")]
-    [Tooltip("Al iniciar cada partida aparece una mula (doble) al azar en el centro.")]
     [SerializeField] private bool spawnCenterDouble = true;
-    [Tooltip("Punto sobre el suelo donde aparece la mula. Si está vacío se usa la posición de este objeto.")]
     [SerializeField] private Transform centerPoint;
     [SerializeField] private DominoStartOrientation centerOrientation = DominoStartOrientation.Vertical;
-    [Tooltip("La mula central no se puede destruir (si no, podría no quedar dónde construir).")]
     [SerializeField] private bool centerIndestructible = true;
 
     [Header("Destrucción")]
-    [Tooltip("Vida de cada ficha colocada frente a las balas.")]
     [SerializeField, Min(1f)] private float tileHealth = 100f;
-    [Tooltip("Las fichas destruidas vuelven a la bolsa global (de donde se recuperan al matar).")]
     [SerializeField] private bool destroyedTilesToBag = true;
 
     [Header("Construcción")]
     [SerializeField, Min(0.5f)] private float maxBuildDistance = 8f;
-    [Tooltip("Multiplicador uniforme sobre la escala del prefab.")]
     [SerializeField, Min(0.01f)] private float tileScale = 1f;
-    [Tooltip("Capas que impiden colocar una ficha si su volumen las atraviesa.")]
     [SerializeField] private LayerMask placementBlockingMask = Physics.DefaultRaycastLayers;
-    [Tooltip("Factor (<1) que reduce la caja de prueba para permitir que las fichas se toquen.")]
     [SerializeField, Range(0.5f, 1f)] private float overlapTolerance = 0.9f;
-    [Tooltip("Fuerza Rigidbody.isKinematic en las fichas colocadas para que funcionen como muros.")]
     [SerializeField] private bool forceKinematic = true;
-    [Tooltip("Padre opcional para las fichas colocadas.")]
     [SerializeField] private Transform structuresRoot;
 
     private readonly Dictionary<int, DominoGeometry> geometries = new Dictionary<int, DominoGeometry>();
@@ -65,8 +54,18 @@ public class DominoManager : MonoBehaviour
     public event Action MatchStarted;
     public event Action<int> InventoryChanged;
 
+    private void Awake()
+    {
+        Instance = this;
+    }
+
     private void OnDestroy()
     {
+        if (Instance == this)
+        {
+            Instance = null;
+        }
+
         isClearing = true;
         foreach (DominoTile tile in placedTiles.Values)
         {
@@ -104,7 +103,7 @@ public class DominoManager : MonoBehaviour
             return false;
         }
 
-        Debug.Log(string.Format("Dominó: partida iniciada (semilla {0}). {1} jugadores × {2} fichas, bolsa global: {3}.",
+        Debug.Log(string.Format("Dominó: partida iniciada (semilla {0}). {1} jugadores × {2} fichas, bolsa: {3}.",
             seed, playerCount, initialHandSize, Match.ReserveCount), this);
 
         MatchStarted?.Invoke();
@@ -359,7 +358,7 @@ public class DominoManager : MonoBehaviour
         {
             geometries.Clear();
             Debug.LogError("DominoManager: prefabs de dominó mal configurados:\n- " + string.Join("\n- ", errors) +
-                           "\nUsa Tools > Domin8em > Dominó > Validar prefabs para ver el detalle.", this);
+                           "\nTools > Domin8em > Dominó > Validar prefabs para ver el detalle.", this);
             return false;
         }
 
@@ -367,7 +366,7 @@ public class DominoManager : MonoBehaviour
         {
             Debug.LogWarning("DominoManager: en estos prefabs los puntos de conexión no están en el eje largo: " +
                              string.Join(", ", warnings) +
-                             ". Ejecuta Tools > Domin8em > Dominó > Colocar puntos de conexión en el eje largo.", this);
+                             ".Tools > Domin8em > Dominó > Colocar puntos de conexión en el eje largo.", this);
         }
 
         loadedSet = set;

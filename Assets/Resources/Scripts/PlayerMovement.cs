@@ -14,40 +14,35 @@ public class PlayerMovement : MonoBehaviour
 
     [Header("Movimiento")]
     public float moveSpeed = 80f;
-    [Tooltip("Multiplicador de velocidad al mantener Shift izquierdo.")]
     public float sprint = 2f;
     public float gravity = -20f;
     [Min(0f)] public float jumpForce = 8f;
 
     [Header("Cámara y mouse")]
-    [Tooltip("Asigna la cámara o el pivote de cámara que pertenece al personaje.")]
     public Transform cameraTransform;
     public float mouseSensitivity = 15f;
     public float minPitch = -35f;
     public float maxPitch = 60f;
-    [Tooltip("Altura de los ojos medida desde la base del CharacterController.")]
     [Min(0f)] public float cameraHeight = 1.6f;
 
-    [Header("Arma (posición solo por código)")]
-    [Tooltip("Posición del arma respecto a la cámara: X derecha, Y arriba, Z adelante.")]
+    [Header("Arma")]
     public Vector3 weaponLocalPosition = new Vector3(0.25f, -0.2f, 0.5f);
-    [Tooltip("Rotación del arma respecto a la cámara (grados).")]
     public Vector3 weaponLocalRotation;
     [Min(0.01f)] public float shotInterval = 0.12f;
     [Min(0.1f)] public float bulletSpeed = 80f;
     [Min(0.1f)] public float bulletLifetime = 5f;
-    [Tooltip("Daño de cada bala a jugadores y fichas de dominó.")]
     [Min(0f)] public float bulletDamage = 10f;
     public bool hidePlayerRenderersInFirstPerson = true;
+    public AudioClip shootSound;
+    [Range(0f, 1f)] public float shootVolume = 0.6f;
 
     [Header("Munición")]
     [Min(1)] public int magazineSize = 50;
-    [Tooltip("Cargadores de repuesto con los que empieza el jugador.")]
     [Min(0)] public int startingMagazines = 3;
     [Min(0f)] public float reloadTime = 1.5f;
     public Key reloadKey = Key.R;
 
-    [Header("Espectador (al ser eliminado)")]
+    [Header("Espectador")]
     [Min(0.1f)] public float spectatorSpeed = 20f;
 
     private CharacterController controller;
@@ -439,5 +434,33 @@ public class PlayerMovement : MonoBehaviour
         body.position = position;
         body.linearVelocity = direction.normalized * bulletSpeed;
         body.angularVelocity = Vector3.zero;
+        PlayShootSound();
+    }
+
+    private AudioSource shootSource;
+
+    private void PlayShootSound()
+    {
+        if (shootSound == null)
+        {
+            shootSound = Resources.Load<AudioClip>("Imports/u_scysdwddsp-stone-effect-254998");
+        }
+
+        if (shootSound == null)
+        {
+            return;
+        }
+
+        if (shootSource == null)
+        {
+            shootSource = gameObject.AddComponent<AudioSource>();
+            shootSource.playOnAwake = false;
+            shootSource.spatialBlend = 1f;
+            shootSource.minDistance = 3f;
+            shootSource.maxDistance = 60f;
+        }
+
+        shootSource.pitch = UnityEngine.Random.Range(0.95f, 1.05f);
+        shootSource.PlayOneShot(shootSound, shootVolume);
     }
 }

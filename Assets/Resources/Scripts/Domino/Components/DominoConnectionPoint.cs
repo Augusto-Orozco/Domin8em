@@ -8,7 +8,6 @@ public class DominoConnectionPoint : MonoBehaviour
 {
     [SerializeField] private DominoEnd end;
     [SerializeField, Range(0, 6)] private int value;
-    [Tooltip("Solo lectura durante el juego: lo actualiza el sistema según la estructura.")]
     [SerializeField] private bool isAvailable = true;
 
     public DominoEnd End => end;

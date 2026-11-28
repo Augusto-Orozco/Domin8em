@@ -2,8 +2,11 @@ using System;
 using System.Text;
 using UnityEngine;
 
+[DefaultExecutionOrder(-250)]
 public class DominoGameMode : MonoBehaviour
 {
+    public static DominoGameMode Instance { get; private set; }
+
     [SerializeField] private DominoManager dominoManager;
     [SerializeField, Min(10f)] private float matchDuration = 240f;
     [SerializeField, Min(1)] private int scoreToWin = 90;
@@ -23,6 +26,12 @@ public class DominoGameMode : MonoBehaviour
 
     private void Awake()
     {
+        Instance = this;
+        if (dominoManager == null)
+        {
+            dominoManager = DominoManager.Instance;
+        }
+
         if (dominoManager == null)
         {
             Debug.LogError("DominoGameMode: asigna el DominoManager en el Inspector.", this);
@@ -39,6 +48,14 @@ public class DominoGameMode : MonoBehaviour
             {
                 ResetGame();
             }
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+        {
+            Instance = null;
         }
     }
 

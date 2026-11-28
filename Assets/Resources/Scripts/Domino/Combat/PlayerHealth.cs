@@ -27,7 +27,7 @@ public class PlayerHealth : MonoBehaviour, IDamageable
 
         if (gameMode == null)
         {
-            gameMode = FindAnyObjectByType<DominoGameMode>();
+            gameMode = DominoGameMode.Instance;
         }
     }
 

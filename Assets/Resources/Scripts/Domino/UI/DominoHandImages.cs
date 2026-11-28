@@ -37,7 +37,7 @@ public class DominoHandImages : MonoBehaviour
     {
         if (dominoManager == null)
         {
-            dominoManager = FindAnyObjectByType<DominoManager>();
+            dominoManager = DominoManager.Instance;
         }
 
         if (dominoManager == null)

@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 [RequireComponent(typeof(PhotonView))]
+[DefaultExecutionOrder(-200)]
 public class GameNetworkManager : MonoBehaviourPunCallbacks, IDominoNetworkBridge
 {
     [SerializeField] private DominoManager dominoManager;
@@ -18,8 +19,13 @@ public class GameNetworkManager : MonoBehaviourPunCallbacks, IDominoNetworkBridg
     [SerializeField] private string menuSceneName = "Start";
     [Tooltip("Segundos mostrando el resultado antes de volver todos al lobby.")]
     [SerializeField, Min(1f)] private float returnToLobbyDelay = 8f;
+    [Tooltip("Sonido al colocar una ficha (si está vacío se carga de Resources/Imports).")]
+    [SerializeField] private AudioClip placeSound;
+    [SerializeField, Range(0f, 1f)] private float placeVolume = 0.8f;
 
     private bool matchStarted;
+
+    public static GameNetworkManager Instance { get; private set; }
 
     public bool HasAuthority => PhotonNetwork.IsMasterClient;
 
@@ -31,14 +37,15 @@ public class GameNetworkManager : MonoBehaviourPunCallbacks, IDominoNetworkBridg
     {
         if (dominoManager == null)
         {
-            dominoManager = FindAnyObjectByType<DominoManager>();
+            dominoManager = DominoManager.Instance;
         }
 
         if (gameMode == null)
         {
-            gameMode = FindAnyObjectByType<DominoGameMode>();
+            gameMode = DominoGameMode.Instance;
         }
 
+        Instance = this;
         DominoNetwork.Bridge = this;
     }
 
@@ -56,6 +63,11 @@ public class GameNetworkManager : MonoBehaviourPunCallbacks, IDominoNetworkBridg
 
     private void OnDestroy()
     {
+        if (Instance == this)
+        {
+            Instance = null;
+        }
+
         if (ReferenceEquals(DominoNetwork.Bridge, this))
         {
             DominoNetwork.Bridge = null;
@@ -209,6 +221,15 @@ public class GameNetworkManager : MonoBehaviourPunCallbacks, IDominoNetworkBridg
         {
             dominoManager.ApplyAuthoritativePlacement(
                 CreateRequest(player, tileId, mode, targetTile, targetEnd, attachEnd), new Pose(position, rotation), out _);
+            if (placeSound == null)
+            {
+                placeSound = Resources.Load<AudioClip>("Imports/u_scysdwddsp-wood-effect-254997");
+            }
+
+            if (placeSound != null)
+            {
+                AudioSource.PlayClipAtPoint(placeSound, position, placeVolume);
+            }
         }
     }
 

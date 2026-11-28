@@ -8,8 +8,6 @@ using UnityEngine.UI;
 public class PauseMenu : MonoBehaviour
 {
     [SerializeField] private Key toggleKey = Key.Escape;
-
-    [Header("Panel propio (opcional; se genera si está vacío)")]
     [SerializeField] private GameObject panel;
     [SerializeField] private Button resumeButton;
     [SerializeField] private Button leaveMatchButton;
