@@ -8,9 +8,7 @@ public class PlayerNetwork : MonoBehaviourPun, IDominoAvatar, IPunObservable
 {
     private static readonly Dictionary<int, PlayerNetwork> byIndex = new Dictionary<int, PlayerNetwork>();
 
-    [Tooltip("Qué tan rápido siguen las copias remotas a la posición recibida.")]
     [SerializeField, Min(1f)] private float remoteLerpSpeed = 15f;
-    [Tooltip("Si la distancia es mayor, se teletransporta (p. ej. al reaparecer).")]
     [SerializeField, Min(0.1f)] private float teleportDistance = 10f;
 
     private PlayerMovement movement;

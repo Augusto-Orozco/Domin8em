@@ -83,7 +83,7 @@ public sealed class DominoGeometry
         if (Mathf.Abs(Vector3.Dot(axes[longestIndex], longAxis)) < 0.9f)
         {
             geometry.Warning = "Los puntos de conexión no están sobre el eje más largo de la ficha " +
-                               "(usa Tools > Domin8em > Dominó > Colocar puntos de conexión en el eje largo).";
+                               "(Tools > Domin8em > Dominó > Colocar puntos de conexión en el eje largo).";
         }
 
         return geometry;

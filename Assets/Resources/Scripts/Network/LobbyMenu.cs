@@ -15,21 +15,16 @@ public class LobbyMenu : MonoBehaviourPunCallbacks
     [Header("Photon")]
     [SerializeField] private string gameVersion = "0.1";
     [SerializeField, Range(1, 4)] private byte maxPlayers = 4;
-    [Tooltip("Jugadores mínimos para que el anfitrión pueda iniciar (1 permite probar solo).")]
     [SerializeField, Range(1, 4)] private int minPlayersToStart = 2;
-    [Tooltip("Nombre exacto de la escena de juego (debe estar en File > Build Profiles).")]
     [SerializeField] private string gameSceneName = "GameScene";
 
     [Header("Panel 1: lobbys disponibles")]
     [UnityEngine.Serialization.FormerlySerializedAs("joinPanel")]
     [SerializeField] private GameObject lobbyListPanel;
-    [Tooltip("Contenedor (con Vertical Layout Group) donde aparece un botón por cada lobby.")]
     [SerializeField] private Transform roomListContent;
-    [Tooltip("Botón con un texto TMP hijo; se usa como plantilla para cada lobby de la lista.")]
     [SerializeField] private Button roomButtonTemplate;
     [SerializeField] private TMP_Text emptyListText;
     [SerializeField] private Button createButton;
-    [Tooltip("Largo del código de sala que se genera automáticamente.")]
     [SerializeField, Range(4, 8)] private int roomCodeLength = 5;
 
     [Header("Panel 2: dentro de la lobby")]

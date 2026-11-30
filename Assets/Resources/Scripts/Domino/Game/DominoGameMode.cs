@@ -11,7 +11,6 @@ public class DominoGameMode : MonoBehaviour
     [SerializeField, Min(10f)] private float matchDuration = 240f;
     [SerializeField, Min(1)] private int scoreToWin = 90;
     [SerializeField, Min(1)] private int pointsPerKill = 30;
-    [Tooltip("Tamaño de mano al que se completa el asesino tras una kill.")]
     [SerializeField, Range(1, 28)] private int refillHandSize = 7;
 
     public DominoScoreboard Scoreboard { get; private set; }
