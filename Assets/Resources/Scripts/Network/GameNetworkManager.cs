@@ -11,15 +11,10 @@ public class GameNetworkManager : MonoBehaviourPunCallbacks, IDominoNetworkBridg
 {
     [SerializeField] private DominoManager dominoManager;
     [SerializeField] private DominoGameMode gameMode;
-    [Tooltip("Ruta en Resources del prefab del jugador Debe tener PhotonView y PlayerNetwork.")]
     [SerializeField] private string playerPrefabPath = "Prefabs/Player/Player";
-    [Tooltip("Un punto por jugador: J1 usa el 0, J2 el 1...")]
     [SerializeField] private Transform[] spawnPoints;
-    [Tooltip("Escena a la que se vuelve al salir de la partida.")]
     [SerializeField] private string menuSceneName = "Start";
-    [Tooltip("Segundos mostrando el resultado antes de volver todos al lobby.")]
     [SerializeField, Min(1f)] private float returnToLobbyDelay = 8f;
-    [Tooltip("Sonido al colocar una ficha.")]
     [SerializeField] private AudioClip placeSound;
     [SerializeField, Range(0f, 1f)] private float placeVolume = 0.8f;
 
@@ -86,7 +81,7 @@ public class GameNetworkManager : MonoBehaviourPunCallbacks, IDominoNetworkBridg
         int localIndex = GetPlayerIndex(PhotonNetwork.LocalPlayer);
         if (localIndex < 0)
         {
-            Debug.LogWarning("GameNetworkManager: este jugador no está en el orden de la sala (entró tarde).", this);
+            Debug.LogWarning("GameNetworkManager: este jugador no está en el orden de la sala, entró tarde.", this);
             return;
         }
 

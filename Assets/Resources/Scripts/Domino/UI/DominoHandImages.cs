@@ -6,9 +6,7 @@ public class DominoHandImages : MonoBehaviour
 {
     [SerializeField] private DominoManager dominoManager;
     [SerializeField] private BuildingManager buildingManager;
-    [Tooltip("Imágenes de la UI en orden: Ficha1, Ficha2, ...")]
     [SerializeField] private Image[] slots;
-    [Tooltip("Ruta en Resources de la imagen recortada (Sprite Mode: Multiple), sin extensión.")]
     [SerializeField] private string spriteSheetPath = "Prefabs/DominoFotos/DominoFotos";
     [SerializeField] private Color selectedColor = Color.white;
     [SerializeField] private Color unselectedColor = new Color(1f, 1f, 1f, 0.45f);
